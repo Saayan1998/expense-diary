@@ -81,6 +81,19 @@ const CATEGORIES = [
     ],
   },
   {
+    id: 'subscription', bn: 'সাবস্ক্রিপশন', en: 'Subscriptions', icon: '💳', color: ['#7f53ac', '#647dee'],
+    items: [
+      ['ওটিটি / স্ট্রিমিং (Netflix, Prime, Hotstar)', 'OTT / Streaming (Netflix, Prime, Hotstar)', '🎬'], ['গান (Spotify, YouTube Music)', 'Music (Spotify, YouTube Music)', '🎵'],
+      ['YouTube Premium', 'YouTube Premium', '▶️'], ['ক্লাউড স্টোরেজ (Google One, iCloud)', 'Cloud Storage (Google One, iCloud)', '☁️'],
+      ['শপিং মেম্বারশিপ (Amazon Prime, Flipkart Plus)', 'Shopping Membership (Amazon Prime, Flipkart Plus)', '🛒'], ['খাবার ডেলিভারি মেম্বারশিপ (Swiggy One, Zomato Gold)', 'Food Delivery Membership (Swiggy One, Zomato Gold)', '🛵'],
+      ['সফটওয়্যার (Microsoft 365, Canva, Adobe)', 'Software (Microsoft 365, Canva, Adobe)', '💻'], ['এআই টুল (ChatGPT, Gemini ইত্যাদি)', 'AI Tools (ChatGPT, Gemini etc.)', '🤖'],
+      ['অনলাইন পড়াশোনা (Unacademy, Coursera)', 'Online Learning (Unacademy, Coursera)', '🎓'], ['খবর / ম্যাগাজিন', 'News / Magazine', '📰'],
+      ['জিম / ফিটনেস মেম্বারশিপ', 'Gym / Fitness Membership', '🏋️'], ['অ্যাপ / গেম সাবস্ক্রিপশন', 'Mobile App / Game Pass', '🎮'],
+      ['ভিপিএন / অ্যান্টিভাইরাস', 'VPN / Antivirus', '🛡️'], ['ডোমেন / হোস্টিং', 'Domain / Hosting', '🌐'],
+      ['মাসিক দুধ / খবরের কাগজ', 'Monthly Delivery: Milk, Newspaper', '🥛'], ['অন্য সাবস্ক্রিপশন', 'Other Subscription', '🔁'],
+    ],
+  },
+  {
     id: 'home', bn: 'বাড়ি ও ভাড়া', en: 'Home & Rent', icon: '🏠', color: ['#a18cd1', '#fbc2eb'],
     items: [
       ['বাড়ি ভাড়া', 'House Rent', '🏠'], ['মেস / পিজি ভাড়া', 'Mess / PG Rent', '🛏️'], ['কাজের লোকের মাইনে', 'Maid Salary', '🧹'],

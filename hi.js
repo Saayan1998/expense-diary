@@ -174,6 +174,17 @@ const HI_NAMES = {
   'Govt Scheme / Allowance': 'सरकारी योजना / भत्ता', 'Shares / Mutual Fund Profit': 'शेयर / म्यूचुअल फ़ंड का मुनाफ़ा', 'Online Earning (YouTube etc.)': 'ऑनलाइन कमाई (YouTube आदि)',
   'Insurance Claim': 'बीमा का पैसा मिला',
 
+  // subscriptions
+  'Subscriptions': 'सब्सक्रिप्शन', 'OTT / Streaming (Netflix, Prime, Hotstar)': 'OTT / स्ट्रीमिंग (Netflix, Prime, Hotstar)',
+  'Music (Spotify, YouTube Music)': 'संगीत (Spotify, YouTube Music)', 'YouTube Premium': 'YouTube Premium',
+  'Cloud Storage (Google One, iCloud)': 'क्लाउड स्टोरेज (Google One, iCloud)', 'Shopping Membership (Amazon Prime, Flipkart Plus)': 'शॉपिंग मेंबरशिप (Amazon Prime, Flipkart Plus)',
+  'Food Delivery Membership (Swiggy One, Zomato Gold)': 'फ़ूड डिलीवरी मेंबरशिप (Swiggy One, Zomato Gold)', 'Software (Microsoft 365, Canva, Adobe)': 'सॉफ़्टवेयर (Microsoft 365, Canva, Adobe)',
+  'AI Tools (ChatGPT, Gemini etc.)': 'AI टूल (ChatGPT, Gemini आदि)', 'Online Learning (Unacademy, Coursera)': 'ऑनलाइन पढ़ाई (Unacademy, Coursera)',
+  'News / Magazine': 'समाचार / पत्रिका', 'Gym / Fitness Membership': 'जिम / फ़िटनेस मेंबरशिप',
+  'Mobile App / Game Pass': 'ऐप / गेम सब्सक्रिप्शन', 'VPN / Antivirus': 'VPN / एंटीवायरस',
+  'Domain / Hosting': 'डोमेन / होस्टिंग', 'Monthly Delivery: Milk, Newspaper': 'मासिक दूध / अख़बार',
+  'Other Subscription': 'अन्य सब्सक्रिप्शन',
+
   // income sources
   'Income': 'आय', 'Salary': 'तनख़्वाह / वेतन', 'Business': 'व्यापार', 'Freelance / Part-time': 'फ्रीलांस / पार्ट-टाइम', 'Tuition (teaching)': 'ट्यूशन पढ़ाना',
   'From family / friend (no need to return)': 'परिवार / दोस्त से मिले (लौटाने नहीं)', 'Rent received': 'किराया मिला', 'Interest / Dividend': 'ब्याज / डिविडेंड', 'Pension': 'पेंशन', 'Bonus': 'बोनस', 'Gift received': 'उपहार मिला',
