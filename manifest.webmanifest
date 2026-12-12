@@ -1,8 +1,8 @@
 {
-  "name": "খরচের খাতা · Expense Diary",
-  "short_name": "খরচের খাতা",
+  "name": "Expense Diary",
+  "short_name": "Expense Diary",
   "description": "প্রতিদিনের খরচের হিসাব — Daily expense tracker",
-  "lang": "bn",
+  "lang": "en",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

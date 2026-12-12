@@ -1,4 +1,4 @@
-/* খরচের খাতা — Daily Expense Diary */
+/* Expense Diary — daily expense tracker */
 'use strict';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -100,8 +100,8 @@ function showView(v) {
 function render() {
   document.body.className = 'lang-' + lang();
   $$('.nav-label').forEach(el => { el.textContent = tx(el.dataset.bn, el.dataset.en); });
-  $('.brand-title').textContent = tx('খরচের খাতা', 'Expense Diary');
-  $('.brand-sub').textContent = lang() === 'bn' ? 'Daily Expense Diary' : lang() === 'both' ? 'খরচের খাতা' : 'Daily spending tracker';
+  $('.brand-title').textContent = 'Expense Diary';
+  $('.brand-sub').textContent = lang() === 'bn' ? 'প্রতিদিনের খরচের হিসাব' : 'Daily spending tracker';
   document.documentElement.lang = lang() === 'bn' ? 'bn' : 'en';
   if (currentView === 'daily') renderDaily();
   else if (currentView === 'monthly') renderMonthly();
@@ -402,7 +402,7 @@ function renderSettings() {
       <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ ও নিজের যোগ করা জিনিস', 'All expenses and custom items')}</small></span></button>
       <p class="tip">💡 ${L('একটা খরচ মুছতে তালিকায় তার পাশের 🗑️ চাপুন। পুরো দিনের খরচ মুছতে দিনের কার্ডের 🗑️ চাপুন। মোছার পর কয়েক সেকেন্ড "ফেরত আনুন" চাপলে ফিরে আসবে।', 'Tap 🗑️ next to an expense to delete it, or the 🗑️ on a day card to delete that whole day. Tap "Undo" right after deleting to bring it back.')}</p>
     </div>
-    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>খরচের খাতা v1.0</div>`;
+    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary v1.1</div>`;
 }
 
 /* ================= ADD / EDIT FLOW ================= */
@@ -738,8 +738,8 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function exportBackup() {
-  const data = { app: 'khoroch-khata', version: 1, exportedAt: new Date().toISOString(), data: state };
-  download(`khoroch-khata-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  const data = { app: 'expense-diary', version: 1, exportedAt: new Date().toISOString(), data: state };
+  download(`expense-diary-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
   state.lastBackup = Date.now(); saveState(); render();
   toast('✓ ' + tx('ব্যাকআপ ফাইল ডাউনলোড হয়েছে', 'Backup downloaded'));
 }
@@ -750,7 +750,7 @@ function exportCSV() {
     rows.push([x.date, tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.note || '']);
   });
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  download(`khoroch-khata-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
+  download(`expense-diary-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
   toast('✓ ' + tx('CSV ডাউনলোড হয়েছে', 'CSV downloaded'));
 }
 function importBackup(file) {
