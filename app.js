@@ -1,0 +1,933 @@
+/* খরচের খাতা — Daily Expense Diary */
+'use strict';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const LS_KEY = 'khoroch_khata_v1';
+
+/* ================= STATE ================= */
+function defaultState() {
+  return { expenses: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
+}
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_KEY));
+    if (s && Array.isArray(s.expenses)) {
+      const d = defaultState();
+      return { ...d, ...s, settings: { ...d.settings, ...(s.settings || {}) } };
+    }
+  } catch (e) { /* ignore */ }
+  return defaultState();
+}
+let state = loadState();
+function saveState() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  catch (e) { toast(tx('সেভ করা যায়নি! ফোনের স্টোরেজ দেখুন', 'Could not save! Check storage')); }
+}
+
+/* ================= HELPERS ================= */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lang = () => state.settings.lang;
+// interface text is English unless "শুধু বাংলা" is chosen
+const tx = (bn, en) => (lang() === 'bn' ? bn : en);
+/** bilingual name: shows bn / en / both according to body class */
+function nm(bn, en, cls = '') {
+  if (!en || bn === en) return `<span class="nm ${cls}"><span>${esc(bn || en)}</span></span>`;
+  return `<span class="nm ${cls}"><span class="bn">${esc(bn)}</span><span class="en">${esc(en)}</span></span>`;
+}
+/** UI label: both mode → bangla, otherwise chosen language */
+const L = (bn, en) => esc(tx(bn, en));
+
+const pad = n => String(n).padStart(2, '0');
+const ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+const today = () => ds(new Date());
+const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
+const loc = () => (lang() === 'bn' ? 'bn-IN-u-nu-latn' : 'en-IN');
+const fmtDate = (s, opts) => new Intl.DateTimeFormat(loc(), opts).format(pd(s));
+const monthLabel = mk => new Intl.DateTimeFormat(loc(), { month: 'long', year: 'numeric' }).format(pd(mk + '-01'));
+const shiftMonth = (mk, n) => { const d = pd(mk + '-01'); d.setMonth(d.getMonth() + n); return ds(d).slice(0, 7); };
+const daysInMonth = mk => { const d = pd(mk + '-01'); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); };
+const round2 = n => Math.round(n * 100) / 100;
+const money = n => '₹' + round2(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const sum = arr => round2(arr.reduce((a, x) => a + x.amount, 0));
+const grad = c => `linear-gradient(135deg, ${c.color[0]}, ${c.color[1]})`;
+const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* */ } };
+
+const PALETTES = [
+  ['#ff9a44', '#fc6076'], ['#4facfe', '#00c6fb'], ['#43e97b', '#38a3a5'], ['#a18cd1', '#fbc2eb'],
+  ['#f093fb', '#f5576c'], ['#667eea', '#764ba2'], ['#f7971e', '#ffd200'], ['#00b09b', '#96c93d'],
+  ['#fc466b', '#3f5efb'], ['#ee0979', '#ff6a00'],
+];
+const EMOJIS = ['🛒', '🍔', '💊', '🚌', '💡', '🏠', '🧺', '👕', '🧴', '📚', '🎬', '✈️', '🎁', '📱', '🏦', '💼',
+  '🏋️', '🐶', '🧾', '☕', '🍎', '🐟', '🥛', '🍬', '🔧', '🎮', '🌸', '⭐', '❤️', '💰', '🧸', '🎓', '🚗', '🍺', '🪔', '🙏'];
+
+/* ================= CATEGORIES ================= */
+function allCats() { return [...CATEGORIES, ...state.customCats]; }
+function getCat(id) {
+  return allCats().find(c => c.id === id) ||
+    { id, bn: 'অন্যান্য', en: 'Other', icon: '🗂️', color: ['#8e9eab', '#5d6d7e'], items: [] };
+}
+function catItems(cat) {
+  const base = (cat.items || []).map(([bn, en, e]) => ({ bn, en, e }));
+  const custom = (state.customItems[cat.id] || []).map(x => ({ ...x, custom: true }));
+  return [...custom, ...base];
+}
+
+/* ================= AGGREGATION ================= */
+const byMonth = mk => state.expenses.filter(x => x.date.startsWith(mk));
+function groupByDate(arr) {
+  const m = new Map();
+  arr.forEach(x => { if (!m.has(x.date)) m.set(x.date, []); m.get(x.date).push(x); });
+  return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, items]) => ({ date, items: items.sort((a, b) => b.ts - a.ts), total: sum(items) }));
+}
+
+/* ================= NAVIGATION ================= */
+let currentView = 'daily';
+let viewMonth = today().slice(0, 7);
+
+function showView(v) {
+  currentView = v;
+  $$('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
+  $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  $('#btn-settings').classList.toggle('active', v === 'settings');
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function render() {
+  document.body.className = 'lang-' + lang();
+  $$('.nav-label').forEach(el => { el.textContent = tx(el.dataset.bn, el.dataset.en); });
+  $('.brand-title').textContent = tx('খরচের খাতা', 'Expense Diary');
+  $('.brand-sub').textContent = lang() === 'bn' ? 'Daily Expense Diary' : lang() === 'both' ? 'খরচের খাতা' : 'Daily spending tracker';
+  document.documentElement.lang = lang() === 'bn' ? 'bn' : 'en';
+  if (currentView === 'daily') renderDaily();
+  else if (currentView === 'monthly') renderMonthly();
+  else renderSettings();
+}
+
+/* count-up animation for big numbers */
+function countUp(el, to) {
+  if (!el) return;
+  const dur = 700, start = performance.now();
+  const step = now => {
+    const p = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = money(to * e);
+    if (p < 1) requestAnimationFrame(step); else el.textContent = money(to);
+  };
+  requestAnimationFrame(step);
+}
+
+function monthNavHTML(total) {
+  const isCurrent = viewMonth >= today().slice(0, 7);
+  return `<div class="month-nav">
+    <button class="mbtn" data-mshift="-1" aria-label="Previous month">‹</button>
+    <div class="mid"><div class="mname">${esc(monthLabel(viewMonth))}</div>
+      <div class="mtotal">${L('মোট খরচ', 'Total spent')}: <b>${money(total)}</b></div></div>
+    <button class="mbtn" data-mshift="1" ${isCurrent ? 'disabled' : ''} aria-label="Next month">›</button>
+  </div>`;
+}
+
+/* ================= DAILY VIEW ================= */
+let deferredInstall = null;
+let flashId = null;
+
+function renderDaily() {
+  const t = today(), y = addDays(t, -1), cm = t.slice(0, 7);
+  const tSum = sum(state.expenses.filter(x => x.date === t));
+  const ySum = sum(state.expenses.filter(x => x.date === y));
+  const mSum = sum(byMonth(cm));
+
+  // last 7 days mini chart
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = addDays(t, -i);
+    week.push({ d, v: sum(state.expenses.filter(x => x.date === d)) });
+  }
+  const wmax = Math.max(1, ...week.map(w => w.v));
+  const weekTotal = round2(week.reduce((a, w) => a + w.v, 0));
+  const weekHTML = week.map((w, i) => `<button class="wrow ${w.d === t ? 'today' : ''} ${w.v ? '' : 'none'}" data-goday="${w.v ? w.d : ''}">
+      <div class="wday"><b>${esc(fmtDate(w.d, { weekday: 'long' }))}</b><small>${w.d === t ? esc(tx('আজ', 'Today')) : esc(fmtDate(w.d, { day: 'numeric', month: 'short' }))}</small></div>
+      <div class="wtrack"><i style="width:${w.v ? Math.max(4, (w.v / wmax) * 100) : 0}%;animation-delay:${i * 60}ms"></i></div>
+      <div class="wamt">${w.v ? money(w.v) : '—'}</div></button>`).join('');
+
+  // banners
+  let banner = '';
+  const needBackup = state.expenses.length >= 5 &&
+    (!state.lastBackup || (Date.now() - state.lastBackup) > 7 * 864e5);
+  if (deferredInstall && !state.hideInstall) {
+    banner = `<div class="banner"><div class="ic">📲</div>
+      <div class="tx"><b>${L('অ্যাপটি ফোনে ইনস্টল করুন', 'Install this app')}</b><small>${L('হোম স্ক্রিনে আইকন থাকবে, অফলাইনেও চলবে', 'Get a home-screen icon, works offline')}</small></div>
+      <button class="btn-sm" data-act="install">${L('ইনস্টল', 'Install')}</button>
+      <button class="btn-x" data-act="hide-install" aria-label="Dismiss">✕</button></div>`;
+  } else if (needBackup) {
+    banner = `<div class="banner"><div class="ic">💾</div>
+      <div class="tx"><b>${L('ব্যাকআপ নিয়ে রাখুন', 'Time for a backup')}</b><small>${L('ফোন বদলালেও হিসাব হারাবে না', "Don't lose your data if you change phones")}</small></div>
+      <button class="btn-sm" data-act="export">${L('ব্যাকআপ', 'Backup')}</button></div>`;
+  }
+
+  // day list for viewMonth
+  const days = groupByDate(byMonth(viewMonth));
+  const monthTotal = sum(byMonth(viewMonth));
+  let list;
+  if (!days.length) {
+    list = `<div class="empty"><div class="big">🪙</div>
+      <h3>${L('এই মাসে কোনো খরচ লেখা নেই', 'No expenses this month')}</h3>
+      <p>${L('নিচের + বোতাম চেপে খরচ লিখুন', 'Tap the + button to add one')}</p>
+      ${viewMonth === cm ? `<button class="btn-primary" data-act="add">＋ ${L('খরচ লিখুন', 'Add expense')}</button>` : ''}</div>`;
+  } else {
+    list = days.map((day, di) => {
+      const isToday = day.date === t, isY = day.date === y;
+      const rel = isToday ? tx('আজ', 'Today') : isY ? tx('গতকাল', 'Yesterday') : '';
+      return `<div class="day-card" id="day-${day.date}" style="animation-delay:${Math.min(di, 6) * 50}ms">
+        <div class="day-head">
+          <div class="day-date">
+            <div class="dnum"><b>${pd(day.date).getDate()}</b><span>${esc(fmtDate(day.date, { month: 'short' }))}</span></div>
+            <div><div class="dname">${esc(fmtDate(day.date, { weekday: 'long' }))}${rel ? `<span class="badge-today">${esc(rel)}</span>` : ''}</div>
+              <div class="dsub">${day.items.length} ${L('টি খরচ', day.items.length > 1 ? 'items' : 'item')}</div></div>
+          </div>
+          <div class="day-right">
+            <div class="day-total"><div class="l">${L('সেদিনের মোট', 'Day total')}</div><div class="v">${money(day.total)}</div></div>
+            <button class="ddel" data-del-day="${day.date}" aria-label="${L('এই দিনের সব মুছুন', 'Delete this day')}">${TRASH}</button>
+          </div>
+        </div>
+        <div class="entries">${day.items.map(entryHTML).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+
+  $('#view-daily').innerHTML = `
+    <div class="hero">
+      <div class="hero-label">${L('আজকের খরচ', "Today's spending")}<span class="hero-date">${esc(fmtDate(t, { day: 'numeric', month: 'long' }))}</span></div>
+      <div class="hero-amount" id="hero-amt">${money(tSum)}</div>
+      <div class="hero-row">
+        <div class="hero-chip"><div class="l">${L('গতকাল', 'Yesterday')}</div><div class="v">${money(ySum)}</div></div>
+        <div class="hero-chip"><div class="l">${L('এই মাসে', 'This month')}</div><div class="v" id="hero-month">${money(mSum)}</div></div>
+      </div>
+    </div>
+    ${banner}
+    <div class="card week-card">
+      <h4>📅 ${L('গত ৭ দিন', 'Last 7 days')}<span class="wk-total">${money(weekTotal)}</span></h4>
+      ${weekHTML}
+    </div>
+    ${monthNavHTML(monthTotal)}
+    ${list}`;
+
+  countUp($('#hero-amt'), tSum);
+  countUp($('#hero-month'), mSum);
+
+  if (flashId) {
+    const el = $(`[data-edit="${flashId}"]`);
+    if (el) { el.classList.add('flash'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    flashId = null;
+  }
+}
+
+function entryHTML(x) {
+  const c = getCat(x.cat);
+  return `<div class="entry-wrap"><button class="entry" data-edit="${esc(x.id)}">
+    <div class="ebub" style="background:${grad(c)}">${esc(x.e || c.icon)}</div>
+    <div class="einfo"><div class="ename">${nm(x.bn, x.en, 'inline')}</div>
+      <div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div>
+      ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}</div>
+    <div class="eamt">${money(x.amount)}</div>
+  </button><button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button></div>`;
+}
+
+/* ================= MONTHLY VIEW ================= */
+let openCats = new Set();
+
+function renderMonthly() {
+  const mk = viewMonth, list = byMonth(mk), total = sum(list);
+  const prevTotal = sum(byMonth(shiftMonth(mk, -1)));
+  const dim = daysInMonth(mk);
+  const isCur = mk === today().slice(0, 7);
+  const elapsed = isCur ? pd(today()).getDate() : dim;
+  const days = groupByDate(list);
+  const maxDay = days.reduce((a, d) => (d.total > (a?.total || 0) ? d : a), null);
+
+  let trend = '';
+  if (prevTotal > 0 && total > 0) {
+    const ch = Math.round(((total - prevTotal) / prevTotal) * 100);
+    trend = ch >= 0
+      ? `<span class="trend up">▲ ${ch}% ${L('আগের মাসের চেয়ে বেশি', 'vs last month')}</span>`
+      : `<span class="trend down">▼ ${Math.abs(ch)}% ${L('আগের মাসের চেয়ে কম', 'vs last month')}</span>`;
+  }
+
+  // category breakdown
+  const cmap = new Map();
+  list.forEach(x => {
+    if (!cmap.has(x.cat)) cmap.set(x.cat, { total: 0, items: new Map() });
+    const g = cmap.get(x.cat); g.total += x.amount;
+    const k = x.bn + '|' + x.en;
+    g.items.set(k, { bn: x.bn, en: x.en, e: x.e, v: (g.items.get(k)?.v || 0) + x.amount, n: (g.items.get(k)?.n || 0) + 1 });
+  });
+  const cats = [...cmap.entries()].map(([id, g]) => ({ cat: getCat(id), total: round2(g.total), items: [...g.items.values()].sort((a, b) => b.v - a.v) }))
+    .sort((a, b) => b.total - a.total);
+
+  // donut
+  const R = 80, C = 2 * Math.PI * R;
+  let off = 0;
+  const segs = cats.map(cg => {
+    const len = total ? (cg.total / total) * C : 0;
+    const s = `<circle class="seg" cx="100" cy="100" r="${R}" fill="none" stroke="${cg.cat.color[0]}" stroke-width="26"
+      stroke-dasharray="0 ${C}" data-len="${len}" stroke-dashoffset="${-off}"></circle>`;
+    off += len; return s;
+  }).join('');
+
+  const catRows = cats.map((cg, i) => {
+    const pct = total ? Math.round((cg.total / total) * 100) : 0;
+    return `<button class="catrow ${openCats.has(cg.cat.id) ? 'open' : ''}" data-cat-toggle="${esc(cg.cat.id)}">
+      <div class="catrow-top">
+        <div class="ebub" style="background:${grad(cg.cat)}">${esc(cg.cat.icon)}</div>
+        <div class="nmwrap">${nm(cg.cat.bn, cg.cat.en)}</div>
+        <span class="pct">${pct}%</span><span class="amt">${money(cg.total)}</span><span class="chev">▼</span>
+      </div>
+      <div class="pbar"><i style="width:${pct}%;background:${grad(cg.cat)};animation-delay:${i * 70}ms"></i></div>
+      <div class="subitems">${cg.items.map(it => `<div class="subitem"><span>${esc(it.e || '')} ${nm(it.bn, it.en, 'inline')} ${it.n > 1 ? `×${it.n}` : ''}</span><b>${money(it.v)}</b></div>`).join('')}</div>
+    </button>`;
+  }).join('');
+
+  // daily bars
+  const dayTotals = Array.from({ length: dim }, (_, i) => {
+    const d = `${mk}-${pad(i + 1)}`;
+    return { d, v: sum(list.filter(x => x.date === d)) };
+  });
+  const dmax = Math.max(1, ...dayTotals.map(x => x.v));
+  const dBars = dayTotals.map((x, i) => `<div class="col ${maxDay && x.d === maxDay.date ? 'max' : ''}" data-goday="${x.v ? x.d : ''}" title="${i + 1}: ${money(x.v)}">
+    <div class="bar ${x.v ? '' : 'zero'}" style="height:${x.v ? Math.max(4, (x.v / dmax) * 100) : 2}%;animation-delay:${i * 15}ms"></div></div>`).join('');
+  const dAxis = dayTotals.map((x, i) => `<span>${(i + 1) % 5 === 0 || i === 0 ? i + 1 : ''}</span>`).join('');
+
+  // year overview
+  const yr = mk.slice(0, 4);
+  const months = Array.from({ length: 12 }, (_, i) => { const k = `${yr}-${pad(i + 1)}`; return { k, v: sum(byMonth(k)) }; });
+  const ymax = Math.max(1, ...months.map(m => m.v));
+  const yBars = months.map((m, i) => `<div class="col ${m.k === mk ? 'max' : ''}" data-gomonth="${m.k <= today().slice(0, 7) ? m.k : ''}" title="${money(m.v)}">
+    <div class="bar ${m.v ? '' : 'zero'}" style="height:${m.v ? Math.max(4, (m.v / ymax) * 100) : 2}%;animation-delay:${i * 40}ms"></div></div>`).join('');
+  const yAxis = months.map(m => `<span>${esc(fmtDate(m.k + '-01', { month: 'narrow' }))}</span>`).join('');
+
+  $('#view-monthly').innerHTML = `
+    ${monthNavHTML(total)}
+    <div class="card">
+      <div style="font-size:13px;color:var(--muted)">${L('এই মাসের মোট খরচ', 'Total this month')}</div>
+      <div class="sum-big" id="m-total">${money(total)}</div>
+      ${trend}
+      <div class="stats">
+        <div class="stat"><div class="l">${L('দৈনিক গড়', 'Daily avg')}</div><div class="v">${money(total / Math.max(1, elapsed))}</div></div>
+        <div class="stat"><div class="l">${L('খরচের দিন', 'Spend days')}</div><div class="v">${days.length}<span class="s">/${elapsed}</span></div></div>
+        <div class="stat"><div class="l">${L('সবচেয়ে বেশি', 'Highest day')}</div><div class="v">${maxDay ? money(maxDay.total) : '—'}</div>
+          <div class="s">${maxDay ? esc(fmtDate(maxDay.date, { day: 'numeric', month: 'short' })) : ''}</div></div>
+      </div>
+    </div>
+    ${!list.length ? `<div class="empty"><div class="big">📊</div><h3>${L('এই মাসের কোনো হিসাব নেই', 'Nothing recorded this month')}</h3></div>` : `
+    <div class="card">
+      <h4>🍩 ${L('কোন খাতে কত খরচ', 'Spending by category')}</h4>
+      <div class="donut-wrap">
+        <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="26"></circle>${segs}</svg>
+        <div class="donut-center"><div class="l">${cats.length} ${L('টি খাত', 'categories')}</div><div class="v">${money(total)}</div></div>
+      </div>
+      ${catRows}
+      <div class="hint">👆 ${L('ক্যাটাগরিতে চাপ দিলে ভেতরের জিনিসের হিসাব দেখাবে', 'Tap a category to see item details')}</div>
+    </div>
+    <div class="card">
+      <h4>📅 ${L('দিন অনুযায়ী খরচ', 'Day by day')}</h4>
+      <div class="dchart">${dBars}</div><div class="daxis">${dAxis}</div>
+      <div class="hint">👆 ${L('বারে চাপ দিলে সেই দিনের হিসাব খুলবে', 'Tap a bar to open that day')}</div>
+    </div>`}
+    <div class="card">
+      <h4>📈 ${L('বছরের হিসাব', 'Year overview')} ${esc(yr)} — <span class="num">${money(months.reduce((a, m) => a + m.v, 0))}</span></h4>
+      <div class="dchart" style="height:100px">${yBars}</div><div class="daxis">${yAxis}</div>
+    </div>`;
+
+  countUp($('#m-total'), total);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $$('#view-monthly circle.seg').forEach(c => c.setAttribute('stroke-dasharray', `${c.dataset.len} ${C}`));
+  }));
+}
+
+/* ================= SETTINGS VIEW ================= */
+function renderSettings() {
+  const lg = lang();
+  const customItemsFlat = [];
+  Object.entries(state.customItems).forEach(([cid, arr]) => arr.forEach(it => customItemsFlat.push({ cid, it })));
+  const first = state.expenses.reduce((a, x) => (!a || x.date < a ? x.date : a), null);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+
+  $('#view-settings').innerHTML = `
+    <div class="set-title">🌐 ${L('ভাষা', 'Language')}</div>
+    <div class="card"><div class="seg">
+      <button data-lang="both" class="${lg === 'both' ? 'on' : ''}">English + বাংলা</button>
+      <button data-lang="bn" class="${lg === 'bn' ? 'on' : ''}">বাংলা</button>
+      <button data-lang="en" class="${lg === 'en' ? 'on' : ''}">English</button>
+    </div></div>
+
+    ${!isStandalone ? `<div class="set-title">📲 ${L('অ্যাপ ইনস্টল', 'Install app')}</div>
+    <div class="card">
+      ${deferredInstall ? `<button class="set-btn" data-act="install"><span class="ic">📲</span><span>${L('ফোনে ইনস্টল করুন', 'Install on this device')}<small>${L('হোম স্ক্রিনে আইকন যোগ হবে', 'Adds an icon to your home screen')}</small></span></button>` :
+        `<p style="margin:0;font-size:14px;line-height:1.5;color:var(--muted)">${L('Chrome-এ মেনু (⋮) চেপে "Add to Home screen" / "Install app" বেছে নিন। iPhone-এ Safari-র Share (⬆️) বোতাম চেপে "Add to Home Screen"।',
+          'In Chrome, open the menu (⋮) and choose "Install app" / "Add to Home screen". On iPhone, tap Share (⬆️) in Safari, then "Add to Home Screen".')}</p>`}
+    </div>` : ''}
+
+    <div class="set-title">💾 ${L('ব্যাকআপ', 'Backup')}</div>
+    <div class="card">
+      <button class="set-btn" data-act="export"><span class="ic">⬇️</span><span>${L('ব্যাকআপ ফাইল ডাউনলোড', 'Download backup file')}
+        <small>${state.lastBackup ? L('শেষ ব্যাকআপ: ', 'Last backup: ') + esc(new Date(state.lastBackup).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })) : L('এখনও ব্যাকআপ নেওয়া হয়নি', 'No backup yet')}</small></span></button>
+      <button class="set-btn" data-act="import"><span class="ic">⬆️</span><span>${L('ব্যাকআপ থেকে ফেরত আনুন', 'Restore from backup')}<small>${L('আগের ব্যাকআপ ফাইল বেছে নিন', 'Choose a backup file')}</small></span></button>
+      <button class="set-btn" data-act="csv"><span class="ic">📊</span><span>${L('Excel (CSV) ফাইল ডাউনলোড', 'Download Excel (CSV)')}<small>${L('সব খরচের তালিকা', 'All expenses as a sheet')}</small></span></button>
+    </div>
+
+    <div class="set-title">⭐ ${L('আমার যোগ করা', 'My custom entries')}</div>
+    <div class="card">
+      <button class="set-btn" data-act="new-cat"><span class="ic">➕</span><span>${L('নতুন ক্যাটাগরি যোগ করুন', 'Add a new category')}</span></button>
+      ${state.customCats.map(c => `<div class="custom-row"><div class="ebub" style="background:${grad(c)};width:34px;height:34px;font-size:17px;border-radius:10px">${esc(c.icon)}</div>
+        <div class="grow">${nm(c.bn, c.en)}<small>${L('ক্যাটাগরি', 'Category')}</small></div><button class="del" data-del-cat="${esc(c.id)}">${L('মুছুন', 'Delete')}</button></div>`).join('')}
+      ${customItemsFlat.map(({ cid, it }) => `<div class="custom-row"><div style="font-size:22px;width:34px;text-align:center">${esc(it.e)}</div>
+        <div class="grow">${nm(it.bn, it.en)}<small>${esc(getCat(cid).icon)} ${esc(tx(getCat(cid).bn, getCat(cid).en))}</small></div>
+        <button class="del" data-del-item="${esc(cid)}|${esc(it.id)}">${L('মুছুন', 'Delete')}</button></div>`).join('')}
+      ${!state.customCats.length && !customItemsFlat.length ? `<p style="margin:6px 0 0;font-size:13px;color:var(--muted)">${L('খরচ লেখার সময় তালিকায় না থাকলে "+ নতুন" চেপে নিজের জিনিস যোগ করতে পারবেন।', 'While adding an expense, tap "+ New" to add your own item.')}</p>` : ''}
+    </div>
+
+    <div class="set-title">📒 ${L('তথ্য', 'Info')}</div>
+    <div class="card">
+      <div class="custom-row"><div class="grow">${L('মোট এন্ট্রি', 'Total entries')}</div><b class="num">${state.expenses.length}</b></div>
+      <div class="custom-row"><div class="grow">${L('সব সময়ের মোট খরচ', 'All-time total')}</div><b class="num">${money(sum(state.expenses))}</b></div>
+      ${first ? `<div class="custom-row"><div class="grow">${L('হিসাব শুরু', 'Tracking since')}</div><b>${esc(fmtDate(first, { day: 'numeric', month: 'short', year: 'numeric' }))}</b></div>` : ''}
+    </div>
+
+    <div class="set-title">🗑️ ${L('খরচ মোছা', 'Delete expenses')}</div>
+    <div class="card">
+      <button class="set-btn" data-act="del-range"><span class="ic">📅</span><span>${L('একটা মাস বা তারিখের খরচ মুছুন', 'Delete a month or date range')}<small>${L('যেকোনো সময়ের তালিকা মুছে ফেলুন', 'Clear the list for any period')}</small></span></button>
+      <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ ও নিজের যোগ করা জিনিস', 'All expenses and custom items')}</small></span></button>
+      <p class="tip">💡 ${L('একটা খরচ মুছতে তালিকায় তার পাশের 🗑️ চাপুন। পুরো দিনের খরচ মুছতে দিনের কার্ডের 🗑️ চাপুন। মোছার পর কয়েক সেকেন্ড "ফেরত আনুন" চাপলে ফিরে আসবে।', 'Tap 🗑️ next to an expense to delete it, or the 🗑️ on a day card to delete that whole day. Tap "Undo" right after deleting to bring it back.')}</p>
+    </div>
+    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>খরচের খাতা v1.0</div>`;
+}
+
+/* ================= ADD / EDIT FLOW ================= */
+let add = null;
+
+function openAdd() {
+  add = { step: 1, cat: null, item: null, amount: '', date: today(), note: '', editId: null };
+  openSheet();
+}
+function openEdit(id) {
+  const x = state.expenses.find(e => e.id === id);
+  if (!x) return;
+  add = { step: 3, cat: x.cat, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', editId: id };
+  openSheet();
+}
+function openSheet() {
+  const sh = $('#sheet');
+  sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  history.pushState({ sheet: 1 }, '');
+  renderStep();
+}
+function closeSheet(fromPop) {
+  const sh = $('#sheet');
+  if (!sh.classList.contains('open')) return;
+  sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  add = null;
+  if (!fromPop && history.state && history.state.sheet) history.back();
+}
+function goStep(n) { add.step = n; renderStep(); $('#sheet-body').scrollTop = 0; }
+function sheetBack() {
+  if (!add) return;
+  if (add.step === 1 || (add.editId && add.step === 3)) closeSheet();
+  else goStep(add.step - 1);
+}
+
+function recentItems() {
+  const seen = new Set(), out = [];
+  [...state.expenses].sort((a, b) => b.ts - a.ts).forEach(x => {
+    const k = x.cat + '|' + x.bn;
+    if (!seen.has(k) && out.length < 10) { seen.add(k); out.push(x); }
+  });
+  return out;
+}
+
+function renderStep() {
+  const titles = {
+    1: tx('কীসের জন্য খরচ?', 'What did you spend on?'),
+    2: tx('জিনিস বেছে নিন', 'Choose an item'),
+    3: add.editId ? tx('খরচ এডিট করুন', 'Edit expense') : tx('কত টাকা খরচ?', 'How much?'),
+  };
+  $('#sheet-title').textContent = titles[add.step];
+  $$('.steps i').forEach((el, i) => el.classList.toggle('on', i === add.step - 1));
+  const body = $('#sheet-body');
+  if (add.step === 1) body.innerHTML = step1HTML();
+  else if (add.step === 2) body.innerHTML = step2HTML();
+  else body.innerHTML = step3HTML();
+  body.firstElementChild?.classList.add('step-anim');
+}
+
+function step1HTML() {
+  const rec = recentItems();
+  return `<div>
+    <div class="search"><input id="q-all" type="search" autocomplete="off" placeholder="${esc(tx('সব জিনিস খুঁজুন… যেমন: চাল, ওষুধ, Bus', 'Search all items… e.g. Rice, Bus'))}"></div>
+    <div id="q-results" class="results"></div>
+    <div id="step1-main">
+      ${rec.length ? `<div class="sec-title">⚡ ${L('সম্প্রতি ব্যবহৃত', 'Recently used')}</div>
+      <div class="chips">${rec.map((x, i) => `<button class="chip" data-recent="${i}"><span class="e">${esc(x.e)}</span>${esc(tx(x.bn, x.en))}</button>`).join('')}</div>` : ''}
+      <div class="sec-title">📂 ${L('ক্যাটাগরি বেছে নিন', 'Pick a category')}</div>
+      <div class="grid">
+        ${allCats().map((c, i) => `<button class="tile" data-pick-cat="${esc(c.id)}" style="animation-delay:${i * 18}ms">
+          <div class="ti" style="background:${grad(c)}">${esc(c.icon)}</div>
+          <div class="tn">${nm(c.bn, c.en)}</div><div class="tc">${catItems(c).length} ${L('টি জিনিস', 'items')}</div></button>`).join('')}
+        <button class="tile add" data-act="new-cat"><div class="ti">＋</div><div class="tn">${L('নতুন ক্যাটাগরি', 'New category')}</div></button>
+      </div>
+    </div></div>`;
+}
+
+function step2HTML() {
+  const c = getCat(add.cat), items = catItems(c);
+  return `<div>
+    <div class="cat-banner" style="background:${grad(c)}"><div class="ci">${esc(c.icon)}</div>
+      <div><div class="cn">${nm(c.bn, c.en)}</div><div class="cc">${items.length} ${L('টি জিনিস থেকে বেছে নিন', 'items to choose from')}</div></div></div>
+    <div class="search"><input id="q-cat" type="search" autocomplete="off" placeholder="${esc(tx('এই ক্যাটাগরিতে খুঁজুন…', 'Search in this category…'))}"></div>
+    <div class="grid items-grid" id="items-grid">
+      <button class="tile add" data-act="new-item"><div class="ti">＋</div><div class="tn">${L('নতুন জিনিস', 'New item')}</div></button>
+      ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" data-s="${esc((it.bn + ' ' + it.en).toLowerCase())}" style="animation-delay:${Math.min(i, 30) * 12}ms">
+        <div class="ti">${esc(it.e)}</div><div class="tn">${nm(it.bn, it.en)}</div></button>`).join('')}
+    </div></div>`;
+}
+
+function step3HTML() {
+  const c = getCat(add.cat), it = add.item, t = today(), y = addDays(t, -1);
+  return `<div>
+    <div class="sel-card" style="background:${grad(c)}">
+      <div class="si">${esc(it.e || c.icon)}</div>
+      <div class="sn">${nm(it.bn, it.en)}<div class="sc">${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div></div>
+      <button class="chg" data-act="change-item">${L('বদলান', 'Change')}</button>
+    </div>
+    <div class="amount-box"><div class="l">${L('টাকার পরিমাণ', 'Amount')}</div>
+      <div class="amount-display" id="amt-display"></div></div>
+    <div class="quick">${[10, 20, 50, 100, 500].map(v => `<button data-plus="${v}">+${v}</button>`).join('')}</div>
+    <div class="field-row">
+      <button class="dchip ${add.date === t ? 'on' : ''}" data-date="${t}">${L('আজ', 'Today')}</button>
+      <button class="dchip ${add.date === y ? 'on' : ''}" data-date="${y}">${L('গতকাল', 'Yesterday')}</button>
+      <input type="date" class="date-input" id="date-in" value="${add.date}" max="${t}">
+    </div>
+    <input type="text" class="note-input" id="note-in" maxlength="80" value="${esc(add.note)}" placeholder="📝 ${esc(tx('নোট (ইচ্ছামতো) — যেমন: মায়ের জন্য', 'Note (optional) — e.g. for mom'))}">
+    <div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(k => `<button data-key="${k}">${k}</button>`).join('')}</div>
+    <div class="save-row">
+      ${add.editId ? `<button class="btn-del" data-act="delete">🗑️</button>` : ''}
+      <button class="btn-primary" id="save-btn" data-act="save">✓ ${add.editId ? L('আপডেট করুন', 'Update') : L('সেভ করুন', 'Save')}</button>
+    </div></div>`;
+  // amount display filled by updateAmount() after render
+}
+
+function updateAmount(bump) {
+  const el = $('#amt-display');
+  if (!el) return;
+  const a = add.amount;
+  const shown = a ? (a.includes('.') ? Number(a.split('.')[0]).toLocaleString('en-IN') + '.' + a.split('.')[1] : Number(a).toLocaleString('en-IN')) : '0';
+  el.innerHTML = `<span class="cur">₹</span>${shown}`;
+  el.classList.toggle('zero', !a || Number(a) === 0);
+  if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  const sb = $('#save-btn'); if (sb) sb.disabled = !(Number(a) > 0);
+}
+
+function pressKey(k) {
+  let a = add.amount;
+  if (k === '⌫') a = a.slice(0, -1);
+  else if (k === '.') { if (!a.includes('.')) a = (a || '0') + '.'; }
+  else {
+    if (a.includes('.') && a.split('.')[1].length >= 2) return;
+    if (a.replace('.', '').length >= 9) return;
+    a = a === '0' ? k : a + k;
+  }
+  add.amount = a; vibrate(8); updateAmount(true);
+}
+
+function saveExpense() {
+  const amount = round2(Number(add.amount));
+  if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
+  const note = ($('#note-in')?.value || '').trim();
+  const date = $('#date-in')?.value || add.date;
+  const rec = { cat: add.cat, bn: add.item.bn, en: add.item.en, e: add.item.e, amount, note, date };
+  let id;
+  if (add.editId) {
+    const x = state.expenses.find(e => e.id === add.editId);
+    Object.assign(x, rec); id = x.id;
+    toast('✓ ' + tx('আপডেট হয়েছে', 'Updated'));
+  } else {
+    id = uid();
+    state.expenses.push({ id, ts: Date.now(), ...rec });
+    toast(`✓ ${money(amount)} — ${tx(rec.bn, rec.en)} ${tx('লেখা হয়েছে', 'saved')}`);
+    burst(add.item.e || '💸');
+  }
+  saveState(); vibrate(25);
+  flashId = id; viewMonth = date.slice(0, 7);
+  closeSheet();
+  if (currentView !== 'daily') showView('daily'); else render();
+}
+
+/* ================= MODALS ================= */
+function modal(html, onReady) {
+  const m = $('#modal');
+  $('#modal-card').innerHTML = html;
+  m.classList.add('open'); m.setAttribute('aria-hidden', 'false');
+  onReady && onReady($('#modal-card'));
+}
+function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); }
+
+function confirmBox(title, text, okText, onOk, danger = true) {
+  modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="${danger ? 'btn-danger' : 'btn-primary'}" data-m="ok">${esc(okText)}</button></div>`, card => {
+    card.querySelector('[data-m=cancel]').onclick = closeModal;
+    card.querySelector('[data-m=ok]').onclick = () => { closeModal(); onOk(); };
+  });
+}
+
+function nameForm({ title, sub, defEmoji, withEmoji = true, onSave }) {
+  let chosen = defEmoji;
+  modal(`<h3>${esc(title)}</h3><p>${esc(sub)}</p>
+    <label>${L('নাম (বাংলায়)', 'Name in Bangla')}</label><input type="text" id="f-bn" maxlength="40" placeholder="যেমন: দুধের প্যাকেট">
+    <label>${L('নাম (English-এ, ইচ্ছামতো)', 'Name in English')}</label><input type="text" id="f-en" maxlength="40" placeholder="e.g. Milk packet">
+    ${withEmoji ? `<label>${L('আইকন বেছে নিন', 'Pick an icon')}</label>
+    <div class="emojis">${EMOJIS.map(e => `<button data-emo="${e}" class="${e === chosen ? 'on' : ''}">${e}</button>`).join('')}</div>` : ''}
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="btn-primary" data-m="ok">${L('যোগ করুন', 'Add')}</button></div>`, card => {
+    setTimeout(() => card.querySelector(lang() === 'bn' ? '#f-bn' : '#f-en').focus(), 250);
+    card.querySelectorAll('[data-emo]').forEach(b => b.onclick = () => {
+      chosen = b.dataset.emo; card.querySelectorAll('[data-emo]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    card.querySelector('[data-m=cancel]').onclick = closeModal;
+    card.querySelector('[data-m=ok]').onclick = () => {
+      const bn = card.querySelector('#f-bn').value.trim(), en = card.querySelector('#f-en').value.trim();
+      if (!bn && !en) { toast(tx('একটা নাম লিখুন', 'Please enter a name')); return; }
+      closeModal(); onSave({ bn: bn || en, en: en || bn, e: chosen });
+    };
+  });
+}
+
+function newCategory() {
+  nameForm({
+    title: tx('নতুন ক্যাটাগরি', 'New category'), sub: tx('তালিকায় নেই এমন খাত যোগ করুন', 'Add a category that is not in the list'),
+    defEmoji: '⭐', onSave: ({ bn, en, e }) => {
+      const c = { id: 'c_' + uid(), bn, en, icon: e, color: PALETTES[state.customCats.length % PALETTES.length], items: [] };
+      state.customCats.push(c); saveState();
+      toast('✓ ' + tx('ক্যাটাগরি যোগ হয়েছে', 'Category added'));
+      if (add) { add.cat = c.id; goStep(2); } else render();
+    },
+  });
+}
+function newItem() {
+  const c = getCat(add.cat);
+  nameForm({
+    title: tx('নতুন জিনিস', 'New item'), sub: `${c.icon} ${tx(c.bn, c.en)} — ${tx('এই ক্যাটাগরিতে যোগ হবে', 'will be added here')}`,
+    defEmoji: c.icon, onSave: ({ bn, en, e }) => {
+      const it = { id: uid(), bn, en, e };
+      (state.customItems[c.id] ||= []).unshift(it); saveState();
+      add.item = { bn, en, e }; goStep(3);
+    },
+  });
+}
+
+/* ================= TOAST & FX ================= */
+let toastTimer;
+function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = esc(msg) + (action ? ` <button class="toast-btn">${esc(action.label)}</button>` : '');
+  t.classList.toggle('has-action', !!action);
+  if (action) t.querySelector('.toast-btn').onclick = () => { t.classList.remove('show'); action.fn(); };
+  t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2400);
+}
+
+/* ================= DELETING (with undo) ================= */
+const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>';
+
+/** remove every expense matching `test`, then offer Undo */
+function removeExpenses(test) {
+  const removed = state.expenses.filter(test);
+  if (!removed.length) { toast(tx('মোছার মতো কোনো খরচ নেই', 'Nothing to delete')); return; }
+  state.expenses = state.expenses.filter(x => !test(x));
+  saveState(); render(); vibrate(20);
+  toast(`🗑️ ${removed.length} ${tx('টি খরচ মোছা হয়েছে', removed.length > 1 ? 'expenses deleted' : 'expense deleted')} (${money(sum(removed))})`, {
+    label: tx('ফেরত আনুন', 'Undo'),
+    fn: () => { state.expenses.push(...removed); saveState(); render(); toast('↩️ ' + tx('ফেরত আনা হয়েছে', 'Restored')); },
+  });
+}
+
+function deleteEntry(id) {
+  const x = state.expenses.find(e => e.id === id);
+  if (!x) return;
+  confirmBox(tx('এই খরচটা মুছবেন?', 'Delete this expense?'),
+    `${x.e || ''} ${tx(x.bn, x.en)} — ${money(x.amount)} (${fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' })})`,
+    tx('মুছুন', 'Delete'), () => removeExpenses(e => e.id === id));
+}
+
+function deleteDay(date) {
+  const n = state.expenses.filter(x => x.date === date);
+  confirmBox(tx('এই দিনের সব খরচ মুছবেন?', "Delete this day's expenses?"),
+    `${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} — ${n.length} ${tx('টি খরচ', n.length > 1 ? 'expenses' : 'expense')}, ${money(sum(n))}`,
+    tx('সব মুছুন', 'Delete all'), () => removeExpenses(x => x.date === date));
+}
+
+/** settings: choose a month (or a date range) and delete everything in it */
+function deleteRangeForm() {
+  const t = today();
+  modal(`<h3>🗑️ ${L('খরচের তালিকা মুছুন', 'Delete expenses')}</h3>
+    <p>${L('একটা মাস বা কয়েকটা তারিখ বেছে নিন। সেই সময়ের সব খরচ মুছে যাবে।', 'Pick a month or a date range. Every expense in it will be deleted.')}</p>
+    <div class="seg" id="rg-mode"><button class="on" data-mode="month">${L('একটা মাস', 'A month')}</button><button data-mode="range">${L('তারিখ থেকে তারিখ', 'Date range')}</button></div>
+    <div id="rg-month"><label>${L('মাস', 'Month')}</label><input type="month" class="date-input wide" id="rg-m" value="${viewMonth}" max="${t.slice(0, 7)}"></div>
+    <div id="rg-range" style="display:none">
+      <label>${L('শুরুর তারিখ', 'From')}</label><input type="date" class="date-input wide" id="rg-from" value="${t.slice(0, 8)}01" max="${t}">
+      <label>${L('শেষ তারিখ', 'To')}</label><input type="date" class="date-input wide" id="rg-to" value="${t}" max="${t}">
+    </div>
+    <div class="rg-preview" id="rg-preview"></div>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="btn-danger" data-m="ok">${L('মুছুন', 'Delete')}</button></div>`, card => {
+    let mode = 'month';
+    const test = () => {
+      if (mode === 'month') { const m = card.querySelector('#rg-m').value; return x => !!m && x.date.startsWith(m); }
+      let a = card.querySelector('#rg-from').value, b = card.querySelector('#rg-to').value;
+      if (a && b && a > b) [a, b] = [b, a];
+      return x => !!a && !!b && x.date >= a && x.date <= b;
+    };
+    const preview = () => {
+      const hit = state.expenses.filter(test());
+      card.querySelector('#rg-preview').innerHTML = hit.length
+        ? `${hit.length} ${L('টি খরচ মুছে যাবে', hit.length > 1 ? 'expenses will be deleted' : 'expense will be deleted')} — <b class="num">${money(sum(hit))}</b>`
+        : L('এই সময়ে কোনো খরচ নেই', 'No expenses in this period');
+      card.querySelector('[data-m=ok]').disabled = !hit.length;
+    };
+    card.querySelectorAll('#rg-mode button').forEach(b => b.onclick = () => {
+      mode = b.dataset.mode;
+      card.querySelectorAll('#rg-mode button').forEach(x => x.classList.toggle('on', x === b));
+      card.querySelector('#rg-month').style.display = mode === 'month' ? '' : 'none';
+      card.querySelector('#rg-range').style.display = mode === 'range' ? '' : 'none';
+      preview();
+    });
+    card.querySelectorAll('input').forEach(i => i.oninput = preview);
+    preview();
+    card.querySelector('[data-m=cancel]').onclick = closeModal;
+    card.querySelector('[data-m=ok]').onclick = () => { const tst = test(); closeModal(); removeExpenses(tst); };
+  });
+}
+function burst(emoji) {
+  const fab = $('#fab').getBoundingClientRect();
+  const pieces = [emoji, '💸', '✨', emoji, '🪙', '✨', emoji, '💰'];
+  pieces.forEach((e, i) => {
+    const s = document.createElement('div');
+    s.className = 'burst'; s.textContent = e;
+    s.style.left = fab.left + fab.width / 2 - 13 + 'px'; s.style.top = fab.top + 'px';
+    const ang = (-160 + (140 / (pieces.length - 1)) * i) * Math.PI / 180;
+    const dist = 120 + Math.random() * 80;
+    s.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+    s.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+    s.style.setProperty('--rot', (Math.random() * 60 - 30) + 'deg');
+    s.style.animationDelay = i * 30 + 'ms';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1400);
+  });
+}
+
+/* ================= BACKUP ================= */
+function download(name, content, type) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exportBackup() {
+  const data = { app: 'khoroch-khata', version: 1, exportedAt: new Date().toISOString(), data: state };
+  download(`khoroch-khata-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  state.lastBackup = Date.now(); saveState(); render();
+  toast('✓ ' + tx('ব্যাকআপ ফাইল ডাউনলোড হয়েছে', 'Backup downloaded'));
+}
+function exportCSV() {
+  const rows = [['Date', 'Category', 'Item', 'Amount (INR)', 'Note']];
+  [...state.expenses].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts).forEach(x => {
+    const c = getCat(x.cat);
+    rows.push([x.date, tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.note || '']);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  download(`khoroch-khata-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
+  toast('✓ ' + tx('CSV ডাউনলোড হয়েছে', 'CSV downloaded'));
+}
+function importBackup(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      const d = j.data || j;
+      if (!Array.isArray(d.expenses)) throw new Error('bad');
+      const ids = new Set(state.expenses.map(x => x.id));
+      let added = 0;
+      d.expenses.forEach(x => {
+        if (x && x.id && !ids.has(x.id) && typeof x.amount === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(x.date)) {
+          state.expenses.push(x); ids.add(x.id); added++;
+        }
+      });
+      (d.customCats || []).forEach(c => { if (!state.customCats.some(x => x.id === c.id)) state.customCats.push(c); });
+      Object.entries(d.customItems || {}).forEach(([cid, arr]) => {
+        const cur = (state.customItems[cid] ||= []);
+        arr.forEach(it => { if (!cur.some(x => x.id === it.id)) cur.push(it); });
+      });
+      saveState(); render();
+      toast(`✓ ${added} ${tx('টি খরচ ফেরত আনা হয়েছে', 'expenses restored')}`);
+    } catch (e) {
+      toast(tx('এই ফাইলটা সঠিক ব্যাকআপ নয়', 'This is not a valid backup file'));
+    }
+  };
+  r.readAsText(file);
+}
+
+/* ================= EVENTS ================= */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-goday], [data-gomonth]');
+  if (!t) return;
+  const d = t.dataset;
+
+  if (t.classList.contains('nav-btn')) return showView(d.view);
+  if (t.id === 'fab') return openAdd();
+  if (t.id === 'btn-settings') return showView(currentView === 'settings' ? 'daily' : 'settings');
+  if (t.id === 'sheet-close') return closeSheet();
+  if (t.id === 'sheet-back') return sheetBack();
+
+  if (d.mshift) { viewMonth = shiftMonth(viewMonth, Number(d.mshift)); return render(); }
+  if (d.edit) return openEdit(d.edit);
+  if (d.catToggle) {
+    openCats.has(d.catToggle) ? openCats.delete(d.catToggle) : openCats.add(d.catToggle);
+    t.classList.toggle('open'); return;
+  }
+  if (d.goday) { flashId = null; viewMonth = d.goday.slice(0, 7); showView('daily'); setTimeout(() => $('#day-' + d.goday)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); return; }
+  if (d.gomonth) { viewMonth = d.gomonth; return render(); }
+  if (d.lang) { state.settings.lang = d.lang; saveState(); return render(); }
+  if (d.delCat) {
+    const c = getCat(d.delCat);
+    return confirmBox(tx('ক্যাটাগরি মুছবেন?', 'Delete category?'), `${c.icon} ${tx(c.bn, c.en)} — ${tx('আগের খরচগুলো থেকে যাবে, শুধু তালিকা থেকে সরে যাবে।', 'Past expenses stay, it is only removed from the list.')}`,
+      tx('মুছুন', 'Delete'), () => { state.customCats = state.customCats.filter(x => x.id !== d.delCat); delete state.customItems[d.delCat]; saveState(); render(); });
+  }
+  if (d.delEntry) return deleteEntry(d.delEntry);
+  if (d.delDay) return deleteDay(d.delDay);
+  if (d.delItem) {
+    const [cid, iid] = d.delItem.split('|');
+    state.customItems[cid] = (state.customItems[cid] || []).filter(x => x.id !== iid);
+    saveState(); render(); return toast(tx('মুছে ফেলা হয়েছে', 'Deleted'));
+  }
+
+  // add flow
+  if (d.pickCat) { add.cat = d.pickCat; return goStep(2); }
+  if (d.pickItem !== undefined) { add.item = catItems(getCat(add.cat))[Number(d.pickItem)]; vibrate(10); return goStep(3); }
+  if (d.recent !== undefined) {
+    const x = recentItems()[Number(d.recent)];
+    add.cat = x.cat; add.item = { bn: x.bn, en: x.en, e: x.e }; return goStep(3);
+  }
+  if (d.search) {
+    const [cid, idx] = d.search.split('|');
+    add.cat = cid; add.item = catItems(getCat(cid))[Number(idx)]; return goStep(3);
+  }
+  if (d.key) return pressKey(d.key);
+  if (d.plus) { add.amount = String(round2(Number(add.amount || 0) + Number(d.plus))); vibrate(8); return updateAmount(true); }
+  if (d.date) {
+    add.date = d.date; $('#date-in').value = d.date;
+    $$('.dchip').forEach(b => b.classList.toggle('on', b === t)); return;
+  }
+
+  switch (d.act) {
+    case 'add': return openAdd();
+    case 'save': return saveExpense();
+    case 'change-item': add.note = $('#note-in').value; add.date = $('#date-in').value || add.date; return goStep(1);
+    case 'delete':
+      return confirmBox(tx('এই খরচটা মুছবেন?', 'Delete this expense?'), `${tx(add.item.bn, add.item.en)} — ${money(Number(add.amount))}`, tx('মুছুন', 'Delete'), () => {
+        const id = add.editId; closeSheet(); removeExpenses(x => x.id === id);
+      });
+    case 'del-range': return deleteRangeForm();
+    case 'new-cat': return newCategory();
+    case 'new-item': return newItem();
+    case 'export': return exportBackup();
+    case 'csv': return exportCSV();
+    case 'import': return $('#import-file').click();
+    case 'install':
+      if (deferredInstall) {
+        deferredInstall.prompt();
+        deferredInstall.userChoice.finally(() => { deferredInstall = null; render(); });
+      }
+      return;
+    case 'hide-install': state.hideInstall = true; saveState(); return render();
+    case 'wipe':
+      return confirmBox(tx('সব হিসাব মুছে ফেলবেন?', 'Delete everything?'),
+        tx('সব খরচ ও নিজের যোগ করা জিনিস চিরতরে মুছে যাবে। আগে ব্যাকআপ নিয়ে রাখুন!', 'All expenses and custom items will be permanently deleted. Take a backup first!'),
+        tx('হ্যাঁ, সব মুছুন', 'Yes, delete all'), () => {
+          const lg = state.settings.lang; state = defaultState(); state.settings.lang = lg; saveState(); render();
+          toast(tx('সব মুছে ফেলা হয়েছে', 'All data deleted'));
+        });
+  }
+});
+
+// search inputs
+document.addEventListener('input', e => {
+  if (e.target.id === 'q-all') {
+    const q = e.target.value.trim().toLowerCase();
+    const main = $('#step1-main'), res = $('#q-results');
+    if (!q) { main.style.display = ''; res.innerHTML = ''; return; }
+    main.style.display = 'none';
+    const hits = [];
+    allCats().forEach(c => catItems(c).forEach((it, i) => {
+      if ((it.bn + ' ' + it.en).toLowerCase().includes(q) && hits.length < 60) hits.push({ c, it, i });
+    }));
+    res.innerHTML = hits.length ? hits.map(({ c, it, i }) => `<button class="entry" data-search="${esc(c.id)}|${i}">
+        <div class="ebub" style="background:${grad(c)}">${esc(it.e)}</div>
+        <div class="einfo"><div class="ename">${nm(it.bn, it.en, 'inline')}</div><div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div></div>
+        <div class="eamt" style="color:var(--primary)">›</div></button>`).join('')
+      : `<div class="empty"><div class="big">🔎</div><p>${L('কিছু পাওয়া যায়নি। ক্যাটাগরি বেছে "+ নতুন জিনিস" যোগ করুন।', 'Nothing found. Pick a category and add a "New item".')}</p></div>`;
+  }
+  if (e.target.id === 'q-cat') {
+    const q = e.target.value.trim().toLowerCase();
+    $$('#items-grid [data-s]').forEach(el => { el.style.display = !q || el.dataset.s.includes(q) ? '' : 'none'; });
+  }
+  if (e.target.id === 'date-in') {
+    add.date = e.target.value;
+    $$('.dchip').forEach(b => b.classList.toggle('on', b.dataset.date === add.date));
+  }
+});
+
+// keyboard support for amount (desktop)
+document.addEventListener('keydown', e => {
+  if (!add || add.step !== 3 || $('#modal').classList.contains('open')) return;
+  if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+    if (e.key === 'Enter') saveExpense();
+    return;
+  }
+  if (/^[0-9.]$/.test(e.key)) pressKey(e.key);
+  else if (e.key === 'Backspace') pressKey('⌫');
+  else if (e.key === 'Enter') saveExpense();
+  else if (e.key === 'Escape') closeSheet();
+});
+
+// sheet rendered → fill amount
+new MutationObserver(() => { if (add && add.step === 3) updateAmount(false); }).observe($('#sheet-body'), { childList: true });
+
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+$('#import-file').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
+
+// Android back button closes the sheet
+window.addEventListener('popstate', () => {
+  if ($('#modal').classList.contains('open')) { closeModal(); history.pushState({ sheet: 1 }, ''); return; }
+  if ($('#sheet').classList.contains('open')) closeSheet(true);
+});
+
+// re-render when the day changes (app left open overnight)
+let lastDay = today();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && today() !== lastDay) { lastDay = today(); viewMonth = today().slice(0, 7); render(); }
+});
+
+/* ================= PWA ================= */
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; render(); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; toast('🎉 ' + tx('অ্যাপ ইনস্টল হয়েছে!', 'App installed!')); render(); });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+render();
