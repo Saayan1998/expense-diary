@@ -4,6 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
+const APP_VERSION = 11; // keep in step with CACHE in sw.js
 
 /* ================= STATE ================= */
 function defaultState() {
@@ -119,15 +120,23 @@ const incList = () => state.incomes || (state.incomes = []);
 const incByMonth = mk => incList().filter(x => x.date.startsWith(mk));
 
 /* ================= CATEGORIES ================= */
-function allCats() { return [...CATEGORIES, ...state.customCats]; }
+/* A-Z order in the language on screen; "Others" / "Other …" / "Miscellaneous" always go last */
+const shownName = x => (lang() === 'bn' ? x.bn : lang() === 'hi' ? ((typeof HI_NAMES !== 'undefined' && HI_NAMES[x.en]) || x.en) : x.en);
+const isCatchAll = x => /^(others?\b|miscellaneous)/i.test(x.en || '');
+function sortAZ(arr) {
+  const col = new Intl.Collator({ bn: 'bn', hi: 'hi' }[lang()] || 'en', { sensitivity: 'base', numeric: true });
+  return [...arr].sort((a, b) => (isCatchAll(a) - isCatchAll(b)) || col.compare(shownName(a), shownName(b)));
+}
+
+function allCats() { return sortAZ([...CATEGORIES, ...state.customCats]); }
 function getCat(id) {
-  return allCats().find(c => c.id === id) ||
+  return CATEGORIES.find(c => c.id === id) || state.customCats.find(c => c.id === id) ||
     { id, bn: 'অন্যান্য', en: 'Other', icon: '🗂️', color: ['#8e9eab', '#5d6d7e'], items: [] };
 }
 function catItems(cat) {
   const base = (cat.items || []).map(([bn, en, e]) => ({ bn, en, e }));
   const custom = (state.customItems[cat.id] || []).map(x => ({ ...x, custom: true }));
-  return [...custom, ...base];
+  return sortAZ([...custom, ...base]);
 }
 
 /* ================= AGGREGATION ================= */
@@ -787,7 +796,7 @@ function renderSettings() {
       <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ, ধার-দেনা ও নিজের যোগ করা জিনিস', 'All expenses, loans and custom items')}</small></span></button>
       <p class="tip">💡 ${L('একটা খরচ মুছতে তালিকায় তার পাশের 🗑️ চাপুন। পুরো দিনের খরচ মুছতে দিনের কার্ডের 🗑️ চাপুন। মোছার পর কয়েক সেকেন্ড "ফেরত আনুন" চাপলে ফিরে আসবে।', 'Tap 🗑️ next to an expense to delete it, or the 🗑️ on a day card to delete that whole day. Tap "Undo" right after deleting to bring it back.')}</p>
     </div>
-    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary v1.1</div>`;
+    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary · ${L('ভার্সন', 'version')} ${APP_VERSION}</div>`;
 }
 
 /* ================= LOANS (ধার-দেনা) ================= */
@@ -1078,7 +1087,7 @@ function kindSegHTML() {
 function incomeStep1HTML() {
   return `<div>
     <div class="sec-title">💰 ${L('আয়ের উৎস বেছে নিন', 'Pick where the money came from')}</div>
-    <div class="grid">${INCOME_SOURCES.map((x, i) => `<button class="tile" data-pick-src="${x.id}" style="animation-delay:${i * 20}ms">
+    <div class="grid">${sortAZ(INCOME_SOURCES).map((x, i) => `<button class="tile" data-pick-src="${x.id}" style="animation-delay:${i * 20}ms">
       <div class="ti" style="background:${grad(INCOME_CAT)}">${x.e}</div><div class="tn">${nm(x.bn, x.en)}</div></button>`).join('')}</div></div>`;
 }
 function step1HTML() {
@@ -1855,7 +1864,22 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; render(); });
 window.addEventListener('appinstalled', () => { deferredInstall = null; toast('🎉 ' + tx('অ্যাপ ইনস্টল হয়েছে!', 'App installed!')); render(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // An installed app can stay open in the phone's memory for days. Look for a new version
+  // every time it comes back to the screen, and reload into it when one arrives.
+  const hadController = !!navigator.serviceWorker.controller;
+  let lastActive = Date.now(), reloading = false;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lastActive = Date.now(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    const busy = $('#sheet').classList.contains('open') || $('#modal').classList.contains('open') || pinCtx;
+    if (!busy && Date.now() - lastActive < 20000) { reloading = true; location.reload(); return; }
+    toast('🔄 ' + tx('অ্যাপের নতুন আপডেট এসেছে', 'A new version of the app is ready'), {
+      label: tx('আপডেট করুন', 'Update'), fn: () => { reloading = true; location.reload(); },
+    });
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {}));
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 

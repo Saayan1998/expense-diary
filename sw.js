@@ -1,5 +1,5 @@
 // Offline support for Expense Diary
-const CACHE = 'expense-diary-v10';
+const CACHE = 'expense-diary-v11'; // keep in step with APP_VERSION in app.js
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './data.js', './hi.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png', './icons/apple-touch-icon.png',
@@ -33,9 +33,10 @@ self.addEventListener('fetch', e => {
 
   if (url.origin !== location.origin) return;
 
-  // App files: network first (to get updates), fall back to cache when offline
+  // App files: always ask the server first (skipping the phone's 10-minute web cache),
+  // fall back to the saved copy when offline
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;
