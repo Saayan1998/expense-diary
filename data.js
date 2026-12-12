@@ -17,6 +17,11 @@ const CATEGORIES = [
       ['কফি', 'Coffee', '☕'], ['সস / আচার', 'Sauce / Pickle', '🥫'], ['শুকনো ফল', 'Dry Fruits', '🥜'],
       ['জলের বোতল / জার', 'Drinking Water', '💧'], ['কোল্ড ড্রিংকস', 'Cold Drinks', '🥤'], ['চিপস / স্ন্যাকস', 'Chips / Snacks', '🍟'],
       ['মিষ্টি', 'Sweets', '🍮'], ['বরফ', 'Ice', '🧊'],
+      ['সর্ষে / পোস্ত', 'Mustard Seeds / Poppy', '🌼'], ['বেসন', 'Besan / Gram Flour', '🟡'], ['সয়াবিন', 'Soya Chunks', '🟤'],
+      ['চিনাবাদাম', 'Peanuts', '🥜'], ['নারকেল', 'Coconut', '🥥'], ['লেবু', 'Lemon', '🍋'],
+      ['মাশরুম', 'Mushroom', '🍄'], ['শুঁটকি মাছ', 'Dry Fish', '🐟'], ['কাঁকড়া', 'Crab', '🦀'],
+      ['মধু', 'Honey', '🍯'], ['জ্যাম', 'Jam', '🍓'], ['কর্নফ্লেক্স / ওটস', 'Cornflakes / Oats', '🥣'],
+      ['ফ্রোজেন খাবার', 'Frozen Food', '🧊'],
     ],
   },
   {
@@ -29,6 +34,9 @@ const CATEGORIES = [
       ['মিষ্টির দোকান', 'Sweet Shop', '🍮'], ['আইসক্রিম', 'Ice Cream', '🍦'], ['জুস / শরবত', 'Juice', '🧃'],
       ['রেস্টুরেন্ট', 'Restaurant', '🍴'], ['অনলাইন খাবার অর্ডার', 'Online Food Order', '🛵'], ['ক্যান্টিন', 'Canteen', '🏫'],
       ['পার্টি / ট্রিট', 'Party / Treat', '🎉'],
+      ['ধোসা / সাউথ ইন্ডিয়ান', 'Dosa / South Indian', '🫓'], ['চাইনিজ খাবার', 'Chinese Food', '🥡'], ['থালি / মিল', 'Thali / Meals', '🍛'],
+      ['ঝালমুড়ি / চাট', 'Jhalmuri / Chaat', '🥗'], ['কেক / বেকারি', 'Cake / Bakery', '🎂'], ['লস্যি / মিল্কশেক', 'Lassi / Milkshake', '🥤'],
+      ['ধাবা', 'Dhaba', '🍲'],
     ],
   },
   {
@@ -42,6 +50,9 @@ const CATEGORIES = [
       ['ফার্স্ট এইড', 'First Aid', '🩹'], ['মাস্ক / স্যানিটাইজার', 'Mask / Sanitizer', '😷'], ['ফিজিওথেরাপি', 'Physiotherapy', '🦵'],
       ['হোমিওপ্যাথি / আয়ুর্বেদ', 'Homeopathy / Ayurveda', '🌿'], ['অ্যাম্বুলেন্স', 'Ambulance', '🚑'],
       ['হেলথ ইন্সুরেন্স', 'Health Insurance', '🛡️'], ['মেডিক্যাল যন্ত্র', 'Medical Device', '🩺'],
+      ['মলম', 'Ointment', '🧴'], ['চোখ / কানের ড্রপ', 'Eye / Ear Drops', '💧'], ['সুগার টেস্টের স্ট্রিপ', 'Sugar Test Strips', '🩸'],
+      ['ECG / অন্য টেস্ট', 'ECG / Other Tests', '📈'], ['শিশু ডাক্তার', 'Child Specialist', '👶'], ['স্ত্রীরোগ বিশেষজ্ঞ', 'Gynaecologist', '👩‍⚕️'],
+      ['অপারেশন', 'Operation / Surgery', '🏥'], ['নার্স / আয়া', 'Nurse / Attendant', '🧑‍⚕️'], ['অনলাইন ডাক্তার', 'Online Doctor', '💻'],
     ],
   },
   {
@@ -54,6 +65,9 @@ const CATEGORIES = [
       ['ইলেকট্রিক চার্জিং', 'EV Charging', '🔌'], ['পার্কিং', 'Parking', '🅿️'], ['টোল', 'Toll', '🛣️'],
       ['বাইক সার্ভিসিং', 'Bike Service', '🏍️'], ['গাড়ি সার্ভিসিং', 'Car Service', '🚗'], ['পাংচার / রিপেয়ার', 'Puncture / Repair', '🔧'],
       ['গাড়ির ইন্সুরেন্স', 'Vehicle Insurance', '🛡️'], ['সাইকেল রিপেয়ার', 'Cycle Repair', '🚲'],
+      ['ফাস্ট্যাগ রিচার্জ', 'FASTag Recharge', '🏷️'], ['ইঞ্জিন অয়েল', 'Engine Oil', '🛢️'], ['টায়ার', 'Tyre', '🛞'],
+      ['গাড়ি ধোয়া', 'Car / Bike Wash', '🧽'], ['দূষণ পরীক্ষা', 'Pollution Check', '💨'], ['ড্রাইভিং লাইসেন্স / RTO', 'Driving Licence / RTO', '🪪'],
+      ['নৌকা', 'Boat', '🚣'], ['মাল বওয়ার টেম্পো', 'Goods Tempo / Shifting', '🚚'],
     ],
   },
   {
@@ -63,6 +77,7 @@ const CATEGORIES = [
       ['মোবাইল রিচার্জ', 'Mobile Recharge', '📱'], ['ইন্টারনেট / ওয়াইফাই', 'Internet / WiFi', '📶'],
       ['ডিশ / কেবল টিভি', 'DTH / Cable TV', '📺'], ['ল্যান্ডলাইন', 'Landline', '☎️'], ['মেইনটেন্যান্স চার্জ', 'Maintenance Charge', '🏢'],
       ['পৌরসভা ট্যাক্স', 'Municipal Tax', '🏛️'], ['কেরোসিন', 'Kerosene', '🛢️'], ['ইনভার্টার / ব্যাটারি', 'Inverter / Battery', '🔋'],
+      ['পাইপলাইন গ্যাস', 'Piped Gas', '🔥'], ['ময়লা নেওয়ার চার্জ', 'Garbage Collection', '🗑️'], ['প্রিপেইড মিটার রিচার্জ', 'Prepaid Meter Recharge', '⚡'],
     ],
   },
   {
@@ -74,6 +89,9 @@ const CATEGORIES = [
       ['রং করা', 'Painting', '🎨'], ['আসবাবপত্র', 'Furniture', '🛋️'], ['ছুতোর / কাঠমিস্ত্রি', 'Carpenter', '🪚'],
       ['পর্দা / বিছানার চাদর', 'Curtain / Bedsheet', '🛏️'], ['গাছ / বাগান', 'Plants / Garden', '🪴'], ['পেস্ট কন্ট্রোল', 'Pest Control', '🐜'],
       ['ঘর সাজানো', 'Home Decor', '🖼️'], ['জমি / প্রপার্টি ট্যাক্স', 'Property Tax', '📜'],
+      ['ভাড়ার অ্যাডভান্স', 'Rent Advance / Deposit', '🔑'], ['দালালি', 'Broker Fee', '🤝'], ['বাড়ি বদল', 'House Shifting / Packers', '📦'],
+      ['সিমেন্ট / বালি / ইট', 'Cement / Sand / Bricks', '🧱'], ['টাইলস / মার্বেল', 'Tiles / Marble', '⬜'], ['জলের ট্যাঙ্ক পরিষ্কার', 'Water Tank Cleaning', '🚰'],
+      ['হার্ডওয়্যার / স্যানিটারি', 'Hardware / Sanitary Items', '🔩'],
     ],
   },
   {
@@ -85,6 +103,8 @@ const CATEGORIES = [
       ['মশারি', 'Mosquito Net', '🕸️'], ['টিস্যু পেপার', 'Tissue Paper', '🧻'], ['দেশলাই / লাইটার', 'Matchbox / Lighter', '🔥'],
       ['মোমবাতি', 'Candle', '🕯️'], ['ব্যাটারি (সেল)', 'Batteries', '🔋'], ['প্লাস্টিকের জিনিস', 'Plastic Items', '🧃'],
       ['তালা / চাবি', 'Lock / Key', '🔒'], ['সুই-সুতো', 'Needle & Thread', '🪡'], ['গার্বেজ ব্যাগ', 'Garbage Bag', '🗑️'], ['ধূপকাঠি', 'Incense Sticks', '🪔'],
+      ['জলের ফিল্টার / RO', 'Water Filter / RO Service', '💧'], ['রুম ফ্রেশনার', 'Room Freshener', '🌸'], ['হ্যাঙার / ক্লিপ', 'Hanger / Clothes Clip', '🪝'],
+      ['কৌটো / বাক্স', 'Containers / Boxes', '🫙'], ['পাপোশ', 'Doormat', '🟫'], ['ফয়েল / র‍্যাপ', 'Foil / Cling Wrap', '🧻'],
     ],
   },
   {
@@ -96,6 +116,8 @@ const CATEGORIES = [
       ['জুতো', 'Shoes', '👟'], ['চটি / স্যান্ডেল', 'Slippers / Sandals', '🩴'], ['ব্যাগ', 'Bag', '👜'], ['ঘড়ি', 'Watch', '⌚'],
       ['গয়না', 'Jewellery', '💍'], ['বেল্ট / মানিব্যাগ', 'Belt / Wallet', '👛'], ['ছাতা', 'Umbrella', '☂️'],
       ['দর্জি', 'Tailor', '🧵'], ['লন্ড্রি / ড্রাই ক্লিন', 'Laundry / Dry Clean', '👚'], ['অনলাইন শপিং', 'Online Shopping', '📦'],
+      ['মোজা', 'Socks', '🧦'], ['রাতের পোশাক', 'Nightwear', '🛌'], ['টুপি', 'Cap / Hat', '🧢'],
+      ['সানগ্লাস', 'Sunglasses', '🕶️'], ['রেনকোট', 'Raincoat', '🧥'], ['জামা ইস্ত্রি', 'Ironing / Press', '👔'],
     ],
   },
   {
@@ -106,6 +128,8 @@ const CATEGORIES = [
       ['প্রসাধনী / মেকআপ', 'Cosmetics / Makeup', '💄'], ['পারফিউম / ডিও', 'Perfume / Deo', '🌸'], ['চুল কাটা / সেলুন', 'Haircut / Salon', '💇'],
       ['পার্লার', 'Beauty Parlour', '💅'], ['দাড়ি কামানো', 'Shaving', '🪒'], ['স্যানিটারি প্যাড', 'Sanitary Pad', '🩸'],
       ['চিরুনি / ক্লিপ', 'Comb / Clip', '🪮'], ['নেলকাটার', 'Nail Cutter', '✂️'],
+      ['সানস্ক্রিন', 'Sunscreen', '☀️'], ['চুলের রং / মেহেন্দি', 'Hair Colour / Mehendi', '🎨'], ['হ্যান্ডওয়াশ', 'Hand Wash', '🧼'],
+      ['লিপ বাম', 'Lip Balm', '💋'], ['ম্যাসাজ / স্পা', 'Massage / Spa', '💆'], ['কন্ট্যাক্ট লেন্স', 'Contact Lens', '👁️'],
     ],
   },
   {
@@ -116,6 +140,8 @@ const CATEGORIES = [
       ['পরীক্ষার ফি', 'Exam Fee', '📝'], ['ফর্ম ফিলাপ', 'Form Fill-up', '🧾'], ['অনলাইন কোর্স', 'Online Course', '💻'],
       ['স্কুল ইউনিফর্ম', 'School Uniform', '👔'], ['স্কুল ব্যাগ', 'School Bag', '🎒'], ['স্কুল ভ্যান / বাস', 'School Van / Bus', '🚐'],
       ['জেরক্স / প্রিন্ট', 'Xerox / Print', '🖨️'], ['লাইব্রেরি', 'Library', '🏛️'], ['প্রজেক্ট খরচ', 'Project Work', '🔬'],
+      ['ভর্তির ফি', 'Admission Fee', '📝'], ['হোস্টেল ফি', 'Hostel Fee', '🏢'], ['টেস্ট সিরিজ', 'Test Series / Mock Test', '🧪'],
+      ['স্কুলের ভ্রমণ', 'School Trip', '🚌'], ['গল্পের বই', 'Story Books / Novels', '📖'],
     ],
   },
   {
@@ -125,6 +151,8 @@ const CATEGORIES = [
       ['গেম', 'Games', '🎮'], ['পিকনিক', 'Picnic', '🧺'], ['পার্টি', 'Party', '🥳'], ['কনসার্ট / অনুষ্ঠান', 'Concert / Event', '🎤'],
       ['মেলা', 'Fair / Mela', '🎡'], ['পার্ক / চিড়িয়াখানা', 'Park / Zoo', '🦁'], ['খেলাধুলো', 'Sports', '⚽'], ['ক্লাব চাঁদা', 'Club Fee', '🏆'],
       ['শখের জিনিস', 'Hobby', '🎨'], ['ম্যাগাজিন / খবরের কাগজ', 'Newspaper / Magazine', '📰'],
+      ['নাটক / থিয়েটার', 'Theatre / Drama', '🎭'], ['খেলার টিকিট', 'Match Ticket', '🎟️'], ['গেমিং জোন', 'Gaming Zone', '🕹️'],
+      ['ফটোগ্রাফি', 'Photography', '📷'],
     ],
   },
   {
@@ -134,6 +162,8 @@ const CATEGORIES = [
       ['গাড়ি ভাড়া', 'Car Rental', '🚙'], ['ঘোরাঘুরি / সাইটসিইং', 'Sightseeing', '🏞️'], ['গাইড', 'Guide', '🧭'],
       ['ঘুরতে গিয়ে খাওয়া', 'Food on Trip', '🍲'], ['কেনাকাটা / স্মারক', 'Souvenir', '🎁'], ['এন্ট্রি টিকিট', 'Entry Ticket', '🎟️'],
       ['ভিসা / পাসপোর্ট', 'Visa / Passport', '🛂'],
+      ['তীর্থযাত্রা', 'Pilgrimage', '🛕'], ['সুটকেস / লাগেজ', 'Suitcase / Luggage', '🧳'], ['কুলি', 'Porter', '🧑‍🦯'],
+      ['ভ্রমণ বিমা', 'Travel Insurance', '🛡️'], ['ট্রেকিং / ক্যাম্পিং', 'Trekking / Camping Gear', '🏕️'],
     ],
   },
   {
@@ -142,6 +172,8 @@ const CATEGORIES = [
       ['বেবি ফুড', 'Baby Food', '🍼'], ['ডায়াপার', 'Diapers', '👶'], ['খেলনা', 'Toys', '🧸'], ['বাচ্চার হাতখরচ', 'Pocket Money', '🪙'],
       ['বাবা-মায়ের জন্য', 'For Parents', '👴'], ['বাড়িতে টাকা পাঠানো', 'Money Sent Home', '📤'], ['আয়া / বেবিসিটার', 'Babysitter', '🧑‍🍼'],
       ['আত্মীয়ের বাড়ি', 'Relatives Visit', '🏡'], ['স্ত্রী / স্বামীর জন্য', 'For Spouse', '💑'],
+      ['বাচ্চার টিফিন', 'Kids\' Tiffin / Snacks', '🍱'], ['বেবি প্রোডাক্ট', 'Baby Products', '🧴'], ['বাচ্চার জন্মদিন', 'Child\'s Birthday Party', '🎂'],
+      ['বয়স্কদের দেখাশোনা', 'Elder Care', '👵'],
     ],
   },
   {
@@ -153,6 +185,17 @@ const CATEGORIES = [
       ['ভাইফোঁটা / রাখি', 'Bhai Phonta / Rakhi', '🧿'], ['হোলি / দোল', 'Holi / Dol', '🌈'], ['পুজোর চাঁদা', 'Puja Donation', '🙏'],
       ['ঠাকুরের জিনিস / ফুল', 'Puja Items / Flowers', '🌺'], ['মন্দির / মসজিদে দান', 'Religious Offering', '🛕'],
       ['দান / সাহায্য', 'Charity / Help', '🤲'], ['উপহার', 'Gift', '🎁'],
+      ['পয়লা বৈশাখ', 'Poila Baishakh', '🎊'], ['জামাইষষ্ঠী', 'Jamai Sasthi', '🍱'], ['রথযাত্রা', 'Rath Yatra', '🛕'],
+      ['গণেশ পুজো', 'Ganesh Puja', '🐘'], ['ছট পুজো', 'Chhath Puja', '🌅'], ['নবরাত্রি / দশেরা', 'Navratri / Dussehra', '🏹'],
+      ['রমজান / ইফতার', 'Ramadan / Iftar', '🌙'], ['পুজোর কেনাকাটা', 'Festival Shopping', '🛍️'],
+    ],
+  },
+  {
+    id: 'wedding', bn: 'বিয়ে ও অনুষ্ঠান', en: 'Wedding & Ceremonies', icon: '💍', color: ['#f857a6', '#ff5858'],
+    items: [
+      ['ক্যাটারার', 'Caterer', '🍽️'], ['ডেকরেটর / প্যান্ডেল', 'Decorator / Pandal', '🎪'], ['অনুষ্ঠান বাড়ি', 'Venue / Hall', '🏛️'],
+      ['ফটোগ্রাফার', 'Photographer', '📸'], ['পুরোহিত', 'Priest', '🕉️'], ['ব্যান্ড / ডিজে', 'Band / DJ', '🥁'],
+      ['নিমন্ত্রণ পত্র', 'Invitation Cards', '💌'], ['বর-কনের পোশাক', 'Bride / Groom Clothes', '👰'], ['শ্রাদ্ধ / পারলৌকিক কাজ', 'Shraddha / Last Rites', '🪔'],
     ],
   },
   {
@@ -163,6 +206,9 @@ const CATEGORIES = [
       ['এসি / কুলার', 'AC / Cooler', '❄️'], ['ওয়াশিং মেশিন', 'Washing Machine', '🫧'], ['মিক্সি / রান্নার যন্ত্র', 'Mixer / Kitchen Appliance', '🍲'],
       ['ইস্ত্রি', 'Iron', '🧺'], ['মোবাইল কভার / গ্লাস', 'Phone Cover / Glass', '🛡️'], ['মেমোরি কার্ড / পেনড্রাইভ', 'Memory Card / Pendrive', '💾'],
       ['মেরামত', 'Repair', '🛠️'], ['স্মার্ট ওয়াচ', 'Smart Watch', '⌚'],
+      ['স্পিকার', 'Speaker', '🔊'], ['পাওয়ার ব্যাংক', 'Power Bank', '🔋'], ['প্রিন্টার / কালি', 'Printer / Ink', '🖨️'],
+      ['গিজার', 'Geyser', '🚿'], ['রাউটার', 'Wi-Fi Router', '📶'], ['ট্যাবলেট', 'Tablet', '📱'],
+      ['ক্যামেরা', 'Camera', '📷'],
     ],
   },
   {
@@ -172,6 +218,8 @@ const CATEGORIES = [
       ['কাউকে ধার দেওয়া', 'Money Lent', '📤'], ['লাইফ ইন্সুরেন্স', 'Life Insurance', '🛡️'], ['ব্যাংক চার্জ', 'Bank Charges', '🏧'],
       ['ইনকাম ট্যাক্স', 'Income Tax', '🧾'], ['সুদ', 'Interest', '📈'], ['এসআইপি / সঞ্চয়', 'SIP / Savings', '💰'],
       ['এলআইসি প্রিমিয়াম', 'LIC Premium', '📜'], ['জরিমানা / ফাইন', 'Fine / Penalty', '⚠️'],
+      ['সোনা কেনা', 'Gold Purchase', '🪙'], ['ফিক্সড ডিপোজিট / RD', 'FD / RD', '🏦'], ['পোস্ট অফিস সঞ্চয়', 'Post Office Savings', '📮'],
+      ['সমিতির কিস্তি', 'Samiti Instalment', '👥'], ['শেয়ার কেনা', 'Shares / Stocks', '📈'], ['লোন প্রসেসিং ফি', 'Loan Processing Fee', '🧾'],
     ],
   },
   {
@@ -181,6 +229,8 @@ const CATEGORIES = [
       ['ব্যবসার মাল', 'Business Stock', '📦'], ['দোকান ভাড়া', 'Shop Rent', '🏪'], ['কর্মচারীর মাইনে', 'Staff Salary', '👷'],
       ['সফটওয়্যার / অ্যাপ', 'Software / App', '💻'], ['যন্ত্রপাতি', 'Tools', '🧰'], ['বিজ্ঞাপন', 'Advertisement', '📣'],
       ['অফিস যাতায়াত', 'Office Travel', '🚖'], ['মিটিং / ক্লায়েন্ট', 'Meeting / Client', '🤝'],
+      ['প্যাকেজিং', 'Packaging', '📦'], ['মাল পরিবহন', 'Goods Transport', '🚛'], ['ট্রেড লাইসেন্স / GST', 'Trade Licence / GST', '📜'],
+      ['মজুরি', 'Labour Wages', '👷'], ['ব্যানার / ভিজিটিং কার্ড', 'Banner / Visiting Card', '🪧'], ['ওয়েবসাইট / ডোমেন', 'Website / Domain', '🌐'],
     ],
   },
   {
@@ -189,6 +239,7 @@ const CATEGORIES = [
       ['জিম', 'Gym', '🏋️'], ['যোগা ক্লাস', 'Yoga Class', '🧘'], ['খেলার সরঞ্জাম', 'Sports Equipment', '🏏'],
       ['সাপ্লিমেন্ট / প্রোটিন', 'Supplements / Protein', '🥤'], ['সাঁতার', 'Swimming', '🏊'], ['স্পোর্টস জুতো / পোশাক', 'Sports Shoes / Wear', '👟'],
       ['ম্যারাথন / টুর্নামেন্ট ফি', 'Tournament Fee', '🏅'],
+      ['নাচের ক্লাস', 'Dance Class', '💃'], ['ক্যারাটে', 'Karate / Martial Arts', '🥋'], ['ডায়েটিশিয়ান', 'Dietitian', '🥗'],
     ],
   },
   {
@@ -196,6 +247,8 @@ const CATEGORIES = [
     items: [
       ['পোষ্যের খাবার', 'Pet Food', '🦴'], ['পশু ডাক্তার', 'Vet', '🩺'], ['টিকা', 'Vaccination', '💉'],
       ['খেলনা / বেল্ট', 'Toys / Leash', '🎾'], ['গ্রুমিং', 'Grooming', '✂️'], ['মাছ / পাখির খাবার', 'Fish / Bird Food', '🐠'],
+      ['বিড়ালের লিটার', 'Cat Litter', '🐈'], ['পোষ্যের ওষুধ', 'Pet Medicine', '💊'], ['পোষ্য রাখার খরচ', 'Pet Boarding', '🏠'],
+      ['অ্যাকোয়ারিয়াম', 'Aquarium', '🐠'],
     ],
   },
   {
@@ -203,6 +256,7 @@ const CATEGORIES = [
     items: [
       ['পান', 'Paan', '🍃'], ['সিগারেট / বিড়ি', 'Cigarette / Bidi', '🚬'], ['গুটখা / খৈনি', 'Gutkha / Khaini', '🌿'],
       ['লটারি', 'Lottery', '🎰'], ['চা-আড্ডা', 'Tea Adda', '☕'],
+      ['মদ', 'Alcohol', '🍺'], ['সুপারি / পান মশলা', 'Supari / Pan Masala', '🌰'], ['হুক্কা / তামাক', 'Hookah / Tobacco', '💨'],
     ],
   },
   {
@@ -211,6 +265,8 @@ const CATEGORIES = [
       ['বখশিস', 'Tips', '💵'], ['হারিয়ে গেছে', 'Lost Money', '😢'], ['ঘুষ / অতিরিক্ত চার্জ', 'Extra Charge', '💸'],
       ['সরকারি কাজ / ডকুমেন্ট', 'Govt Work / Documents', '📄'], ['উকিল / আইনি', 'Lawyer / Legal', '⚖️'],
       ['ফটো / স্টুডিও', 'Photo / Studio', '📸'], ['অন্য খরচ', 'Miscellaneous', '🧾'],
+      ['স্ট্যাম্প পেপার / নোটারি', 'Stamp Paper / Notary', '📜'], ['মুচি / জুতো সারাই', 'Cobbler / Shoe Repair', '👞'], ['চাবি বানানো', 'Key Duplicate', '🔑'],
+      ['থানা / কোর্টের খরচ', 'Police / Court Fees', '⚖️'],
     ],
   },
 ];
