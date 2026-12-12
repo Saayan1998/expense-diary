@@ -17,6 +17,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // hide the app before first paint when a PIN lock is set
+    try { var _s = JSON.parse(localStorage.getItem('khoroch_khata_v1')); if (_s && _s.settings && _s.settings.pin) document.documentElement.classList.add('locked'); } catch (e) {}
+  </script>
 </head>
 <body class="lang-both">
   <div id="app">
@@ -81,6 +85,24 @@
     <div class="modal-card" id="modal-card"></div>
   </div>
 
+  <!-- PIN lock screen -->
+  <div class="lock" id="lock" aria-hidden="true">
+    <div class="lock-inner">
+      <img src="icons/icon-192.png" alt="" class="lock-logo">
+      <div class="lock-app">Expense Diary</div>
+      <div class="lock-title" id="lock-title"></div>
+      <div class="lock-msg" id="lock-msg"></div>
+      <div class="pin-dots" id="pin-dots"><i></i><i></i><i></i><i></i></div>
+      <div class="lock-pad" id="lock-pad"></div>
+      <div class="lock-links">
+        <button id="lock-cancel"></button>
+        <button id="lock-forgot"></button>
+      </div>
+    </div>
+    <div class="lock-inner lock-reset" id="lock-reset" hidden></div>
+  </div>
+
+  <div id="print-report"></div>
   <div class="toast" id="toast"></div>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
 

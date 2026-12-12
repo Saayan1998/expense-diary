@@ -63,6 +63,19 @@ const PALETTES = [
 const EMOJIS = ['🛒', '🍔', '💊', '🚌', '💡', '🏠', '🧺', '👕', '🧴', '📚', '🎬', '✈️', '🎁', '📱', '🏦', '💼',
   '🏋️', '🐶', '🧾', '☕', '🍎', '🐟', '🥛', '🍬', '🔧', '🎮', '🌸', '⭐', '❤️', '💰', '🧸', '🎓', '🚗', '🍺', '🪔', '🙏'];
 
+/* ================= PAYMENT MODES ================= */
+const PAYMODES = [
+  { id: 'cash', bn: 'নগদ', en: 'Cash', e: '💵' },
+  { id: 'upi', bn: 'UPI', en: 'UPI', e: '📱' },
+  { id: 'card', bn: 'কার্ড', en: 'Card', e: '💳' },
+  { id: 'bank', bn: 'নেট ব্যাংকিং', en: 'Net Banking', e: '🏦' },
+  { id: 'wallet', bn: 'ওয়ালেট', en: 'Wallet', e: '👛' },
+  { id: 'other', bn: 'অন্যভাবে', en: 'Other', e: '🔹' },
+];
+const NO_PAY = { id: 'none', bn: 'লেখা নেই', en: 'Not set', e: '❔' };
+const payInfo = id => PAYMODES.find(p => p.id === id) || NO_PAY;
+const PAY_COLORS = { cash: '#20c997', upi: '#6a4cff', card: '#ff5c9a', bank: '#4facfe', wallet: '#f7971e', other: '#8e9eab', none: '#c9c2dd' };
+
 /* ================= CATEGORIES ================= */
 function allCats() { return [...CATEGORIES, ...state.customCats]; }
 function getCat(id) {
@@ -230,7 +243,7 @@ function entryHTML(x) {
   return `<div class="entry-wrap"><button class="entry" data-edit="${esc(x.id)}">
     <div class="ebub" style="background:${grad(c)}">${esc(x.e || c.icon)}</div>
     <div class="einfo"><div class="ename">${nm(x.bn, x.en, 'inline')}</div>
-      <div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div>
+      <div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}${x.pay ? ` · ${payInfo(x.pay).e} ${esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en))}` : ''}</div>
       ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}</div>
     <div class="eamt">${money(x.amount)}</div>
   </button><button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button></div>`;
@@ -310,6 +323,7 @@ function renderMonthly() {
 
   $('#view-monthly').innerHTML = `
     ${monthNavHTML(total)}
+    ${list.length ? `<button class="report-btn" data-act="report">📄 ${L('এই মাসের PDF রিপোর্ট', 'PDF report for this month')}<small>${L('ডাউনলোড বা প্রিন্ট', 'Save or print')}</small></button>` : ''}
     <div class="card">
       <div style="font-size:13px;color:var(--muted)">${L('এই মাসের মোট খরচ', 'Total this month')}</div>
       <div class="sum-big" id="m-total">${money(total)}</div>
@@ -332,6 +346,13 @@ function renderMonthly() {
       <div class="hint">👆 ${L('ক্যাটাগরিতে চাপ দিলে ভেতরের জিনিসের হিসাব দেখাবে', 'Tap a category to see item details')}</div>
     </div>
     <div class="card">
+      <h4>💳 ${L('কীভাবে খরচ হল', 'Paid by')}</h4>
+      ${payBreakdown(list).map(({ p, v, pct }) => `<div class="catrow" style="cursor:default">
+        <div class="catrow-top"><div class="ebub" style="background:${PAY_COLORS[p.id]}">${p.e}</div>
+          <div class="nmwrap">${esc(tx(p.bn, p.en))}</div><span class="pct">${pct}%</span><span class="amt">${money(v)}</span></div>
+        <div class="pbar"><i style="width:${pct}%;background:${PAY_COLORS[p.id]}"></i></div></div>`).join('')}
+    </div>
+    <div class="card">
       <h4>📅 ${L('দিন অনুযায়ী খরচ', 'Day by day')}</h4>
       <div class="dchart">${dBars}</div><div class="daxis">${dAxis}</div>
       <div class="hint">👆 ${L('বারে চাপ দিলে সেই দিনের হিসাব খুলবে', 'Tap a bar to open that day')}</div>
@@ -345,6 +366,88 @@ function renderMonthly() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     $$('#view-monthly circle.seg').forEach(c => c.setAttribute('stroke-dasharray', `${c.dataset.len} ${C}`));
   }));
+}
+
+function payBreakdown(list) {
+  const total = sum(list), m = new Map();
+  list.forEach(x => { const k = x.pay || 'none'; m.set(k, (m.get(k) || 0) + x.amount); });
+  return [...m.entries()].sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => ({ p: payInfo(k), v: round2(v), pct: total ? Math.round((v / total) * 100) : 0 }));
+}
+
+/* ================= MONTHLY PDF REPORT ================= */
+function printReport() {
+  const mk = viewMonth;
+  const list = byMonth(mk).sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts);
+  if (!list.length) { toast(tx('এই মাসে কোনো খরচ নেই', 'No expenses this month')); return; }
+  const total = sum(list), prev = sum(byMonth(shiftMonth(mk, -1)));
+  const dim = daysInMonth(mk), isCur = mk === today().slice(0, 7);
+  const elapsed = isCur ? pd(today()).getDate() : dim;
+  const days = groupByDate(list).reverse();
+  const maxDay = days.reduce((a, d) => (d.total > (a?.total || 0) ? d : a), null);
+  const change = prev > 0 ? Math.round(((total - prev) / prev) * 100) : null;
+
+  const cmap = new Map();
+  list.forEach(x => {
+    const g = cmap.get(x.cat) || { n: 0, v: 0, items: new Map() };
+    g.n++; g.v += x.amount;
+    const k = tx(x.bn, x.en); g.items.set(k, round2((g.items.get(k) || 0) + x.amount));
+    cmap.set(x.cat, g);
+  });
+  const cats = [...cmap.entries()].map(([id, g]) => ({ c: getCat(id), ...g, v: round2(g.v) })).sort((a, b) => b.v - a.v);
+  const pend = loanList().filter(x => !x.settled);
+  const owe = pend.filter(x => x.type === 'took'), get = pend.filter(x => x.type === 'gave');
+  const longDate = d => fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short' });
+
+  $('#print-report').innerHTML = `<div class="rp">
+    <div class="rp-head">
+      <img src="icons/icon-192.png" alt="">
+      <div class="rp-ht"><h1>Expense Diary</h1><div>${L('মাসিক খরচের রিপোর্ট', 'Monthly expense report')}</div></div>
+      <div class="rp-month"><b>${esc(monthLabel(mk))}</b><span>${L('তৈরি', 'Generated')}: ${esc(shortDate(today()))}</span></div>
+    </div>
+    <div class="rp-stats">
+      <div class="rp-stat main"><span>${L('মোট খরচ', 'Total spent')}</span><b>${money(total)}</b>
+        ${change !== null ? `<em>${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% ${L('আগের মাসের তুলনায়', 'vs last month')} (${money(prev)})</em>` : ''}</div>
+      <div class="rp-stat"><span>${L('দৈনিক গড়', 'Daily average')}</span><b>${money(total / Math.max(1, elapsed))}</b></div>
+      <div class="rp-stat"><span>${L('খরচের দিন', 'Days with spending')}</span><b>${days.length} / ${elapsed}</b></div>
+      <div class="rp-stat"><span>${L('সবচেয়ে বেশি', 'Highest day')}</span><b>${money(maxDay.total)}</b><em>${esc(longDate(maxDay.date))}</em></div>
+    </div>
+
+    <h2>${L('ক্যাটাগরি অনুযায়ী', 'By category')}</h2>
+    <table><thead><tr><th>${L('ক্যাটাগরি', 'Category')}</th><th>${L('কী কী', 'Items')}</th><th class="r">${L('টাকা', 'Amount')}</th><th class="r">%</th></tr></thead><tbody>
+      ${cats.map(g => `<tr><td class="nw"><span class="rp-dot" style="background:${g.c.color[0]}"></span>${esc(g.c.icon)} ${esc(tx(g.c.bn, g.c.en))}</td>
+        <td class="small">${[...g.items.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${money(v)}`).join(', ')}</td>
+        <td class="r b">${money(g.v)}</td><td class="r">${Math.round((g.v / total) * 100)}%</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="2">${L('মোট', 'Total')}</td><td class="r">${money(total)}</td><td class="r">100%</td></tr></tfoot></table>
+
+    <h2>${L('কীভাবে খরচ হল', 'Paid by')}</h2>
+    <div class="rp-pay">${payBreakdown(list).map(({ p, v, pct }) => `<div><span>${p.e} ${esc(tx(p.bn, p.en))}</span><b>${money(v)}</b><em>${pct}%</em></div>`).join('')}</div>
+
+    <h2>${L('দিন অনুযায়ী হিসাব', 'Day by day')}</h2>
+    <table><thead><tr><th>${L('তারিখ', 'Date')}</th><th>${L('কী কারণে কত', 'What & how much')}</th><th class="r">${L('দিনের মোট', 'Day total')}</th></tr></thead><tbody>
+      ${days.map(d => `<tr><td class="nw">${esc(longDate(d.date))}</td>
+        <td class="small">${d.items.slice().reverse().map(x => `${esc(x.e || '')} ${esc(tx(x.bn, x.en))} <b>${money(x.amount)}</b>${x.note ? ` <i>(${esc(x.note)})</i>` : ''}`).join(' · ')}</td>
+        <td class="r b">${money(d.total)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="2">${L('মাসের মোট', 'Month total')}</td><td class="r">${money(total)}</td></tr></tfoot></table>
+
+    ${pend.length ? `<h2>${L('বাকি ধার-দেনা', 'Pending loans')}</h2>
+    <div class="rp-loans"><div class="owe">${L('আমাকে শোধ করতে হবে', 'I have to pay')}: <b>${money(sumLeft(owe))}</b></div>
+      <div class="get">${L('আমি ফেরত পাব', 'I will get back')}: <b>${money(sumLeft(get))}</b></div></div>
+    <table><thead><tr><th>${L('নাম', 'Person')}</th><th>${L('ধরন', 'Type')}</th><th>${L('তারিখ', 'Date')}</th><th class="r">${L('বাকি', 'Left')}</th></tr></thead><tbody>
+      ${pend.sort((a, b) => a.date.localeCompare(b.date)).map(x => `<tr><td>${esc(x.person)}</td><td>${esc(loanText(x.type).tag)}</td>
+        <td class="nw">${esc(shortDate(x.date))}</td><td class="r b">${money(leftOf(x))}${paidOf(x) ? ` <span class="small">/ ${money(x.amount)}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+
+    <div class="rp-foot">Expense Diary · ${esc(monthLabel(mk))}</div>
+  </div>`;
+
+  const oldTitle = document.title;
+  document.title = `Expense-Diary-${mk}`;
+  const done = () => { document.title = oldTitle; $('#print-report').innerHTML = ''; window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  const img = $('#print-report img');
+  const go = () => setTimeout(() => window.print(), 150);
+  if (img.complete) go(); else { img.onload = go; img.onerror = go; }
 }
 
 /* ================= SETTINGS VIEW ================= */
@@ -369,6 +472,15 @@ function renderSettings() {
         `<p style="margin:0;font-size:14px;line-height:1.5;color:var(--muted)">${L('Chrome-এ মেনু (⋮) চেপে "Add to Home screen" / "Install app" বেছে নিন। iPhone-এ Safari-র Share (⬆️) বোতাম চেপে "Add to Home Screen"।',
           'In Chrome, open the menu (⋮) and choose "Install app" / "Add to Home screen". On iPhone, tap Share (⬆️) in Safari, then "Add to Home Screen".')}</p>`}
     </div>` : ''}
+
+    <div class="set-title">🔒 ${L('অ্যাপ লক (PIN)', 'App lock (PIN)')}</div>
+    <div class="card">
+      ${state.settings.pin ? `
+        <button class="set-btn" data-act="pin-change"><span class="ic">🔁</span><span>${L('PIN বদলান', 'Change PIN')}<small>${L('PIN লক চালু আছে', 'PIN lock is on')} ✓</small></span></button>
+        <button class="set-btn" data-act="pin-remove"><span class="ic">🔓</span><span>${L('PIN লক বন্ধ করুন', 'Turn off PIN lock')}</span></button>` : `
+        <button class="set-btn" data-act="pin-set"><span class="ic">🔒</span><span>${L('PIN লক চালু করুন', 'Set a PIN lock')}<small>${L('অ্যাপ খুলতে ৪ সংখ্যার PIN লাগবে', 'Ask for a 4-digit PIN to open the app')}</small></span></button>`}
+      <p class="tip">💡 ${L('অ্যাপ ৩০ সেকেন্ডের বেশি বন্ধ থাকলে আবার PIN চাইবে। PIN ভুলে গেলে সব হিসাব মুছে নতুন করে শুরু করতে হবে, তাই নিয়মিত ব্যাকআপ রাখুন।', 'The app asks again after 30 seconds in the background. If you forget the PIN, all data has to be reset, so keep a backup.')}</p>
+    </div>
 
     <div class="set-title">💾 ${L('ব্যাকআপ', 'Backup')}</div>
     <div class="card">
@@ -410,6 +522,9 @@ function renderSettings() {
 let loanFilter = 'all';      // all | took | gave
 let loanStatus = 'pending';  // pending | settled | all
 const loanList = () => state.loans || (state.loans = []);
+const paidOf = x => round2((x.payments || []).reduce((a, p) => a + p.amount, 0));
+const leftOf = x => (x.settled ? 0 : Math.max(0, round2(x.amount - paidOf(x))));
+const sumLeft = arr => round2(arr.reduce((a, x) => a + leftOf(x), 0));
 const CHECK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 function loanText(type) {
@@ -429,8 +544,10 @@ function loanRowHTML(x) {
       <div class="linfo"><div class="lname">${esc(x.person)}</div>
         <div class="lmeta"><span class="ltag">${t.icon} ${esc(t.tag)}</span> · ${esc(shortDate(x.date))}</div>
         ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}
+        ${!x.settled && paidOf(x) > 0 ? `<div class="lprog"><i style="width:${Math.min(100, (paidOf(x) / x.amount) * 100)}%"></i></div>
+          <div class="lpart">${money(paidOf(x))} ${L(x.type === 'took' ? 'শোধ করেছি' : 'ফেরত পেয়েছি', x.type === 'took' ? 'repaid' : 'received')} · <b>${money(leftOf(x))} ${L('বাকি', 'left')}</b></div>` : ''}
         ${x.settled ? `<div class="lsettled">✓ ${esc(t.done)} ${x.settledDate ? esc(shortDate(x.settledDate)) : ''}</div>` : ''}</div>
-      <div class="lamt">${money(x.amount)}</div>
+      <div class="lamt">${!x.settled && paidOf(x) > 0 ? `${money(leftOf(x))}<small>${L('মোট', 'of')} ${money(x.amount)}</small>` : money(x.amount)}</div>
     </button></div>`;
 }
 
@@ -443,7 +560,7 @@ function renderLoans() {
   pend.forEach(x => {
     const k = x.person.trim().toLowerCase();
     const p = people.get(k) || { name: x.person.trim(), net: 0 };
-    p.net = round2(p.net + (x.type === 'gave' ? x.amount : -x.amount));
+    p.net = round2(p.net + (x.type === 'gave' ? leftOf(x) : -leftOf(x)));
     people.set(k, p);
   });
   const plist = [...people.values()].filter(p => p.net !== 0).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
@@ -458,9 +575,9 @@ function renderLoans() {
   $('#view-loans').innerHTML = `
     <div class="loan-sum">
       <div class="ls owe"><div class="l">📥 ${L('আমাকে শোধ করতে হবে', 'I have to pay')}</div>
-        <div class="v" id="ls-owe">${money(sum(owe))}</div><div class="s">${owe.length} ${L('টি বাকি', owe.length === 1 ? 'pending' : 'pending')}</div></div>
+        <div class="v" id="ls-owe">${money(sumLeft(owe))}</div><div class="s">${owe.length} ${L('টি বাকি', owe.length === 1 ? 'pending' : 'pending')}</div></div>
       <div class="ls get"><div class="l">📤 ${L('আমি ফেরত পাব', 'I will get back')}</div>
-        <div class="v" id="ls-get">${money(sum(get))}</div><div class="s">${get.length} ${L('টি বাকি', 'pending')}</div></div>
+        <div class="v" id="ls-get">${money(sumLeft(get))}</div><div class="s">${get.length} ${L('টি বাকি', 'pending')}</div></div>
     </div>
     <button class="btn-primary full" data-act="add-loan">＋ ${L('নতুন ধার-দেনা লিখুন', 'Add money borrowed / lent')}</button>
 
@@ -477,13 +594,13 @@ function renderLoans() {
     </div>
 
     ${list.length ? `<div class="loan-list">${list.map(loanRowHTML).join('')}</div>
-      <div class="hint" style="text-align:center">☑️ ${L('শোধ হলে বাঁদিকের বক্সে টিক দিন। এডিট করতে নামে চাপুন।', 'Tick the box when it is paid back. Tap the name to edit.')}</div>`
+      <div class="hint" style="text-align:center">☑️ ${L('পুরো শোধ হলে বাঁদিকের বক্সে টিক দিন। কিছুটা শোধ বা এডিট করতে নামে চাপুন।', 'Tick the box when it is fully paid back. Tap the name to edit or add a part payment.')}</div>`
     : `<div class="empty"><div class="big">🤝</div>
       <h3>${all.length ? L('এখানে কিছু নেই', 'Nothing here') : L('এখনও কোনো ধার-দেনা লেখা নেই', 'No loans recorded yet')}</h3>
       <p>${all.length ? L('ওপরের ফিল্টার বদলে দেখুন', 'Try another filter above') : L('কারও থেকে টাকা নিলে বা কাউকে দিলে এখানে লিখে রাখুন', 'Note down money you borrow from or lend to someone')}</p></div>`}`;
 
-  countUp($('#ls-owe'), sum(owe));
-  countUp($('#ls-get'), sum(get));
+  countUp($('#ls-owe'), sumLeft(owe));
+  countUp($('#ls-get'), sumLeft(get));
 }
 
 function toggleLoan(id) {
@@ -518,12 +635,31 @@ function loanForm(id) {
     <input type="date" class="date-input wide" id="lf-date" value="${ex ? ex.date : today()}" max="${today()}">
     <label>${L('নোট (ইচ্ছামতো)', 'Note (optional)')}</label>
     <input type="text" id="lf-note" maxlength="80" value="${ex ? esc(ex.note || '') : ''}" placeholder="${esc(tx('যেমন: ভাড়ার জন্য', 'e.g. for rent'))}">
+    ${ex ? `<div class="lf-parts"><label id="lf-parts-l"></label><div id="lf-parts-list"></div>
+      <div class="lf-padd"><input type="number" id="lf-pamt" inputmode="decimal" min="0" step="0.01" placeholder="₹ ${esc(tx('কত টাকা', 'Amount'))}">
+        <input type="date" class="date-input" id="lf-pdate" value="${today()}" max="${today()}">
+        <button class="btn-sm" data-m="addpart">＋ ${L('যোগ', 'Add')}</button></div>
+      <div class="lf-left" id="lf-left"></div></div>` : ''}
     ${ex ? `<label class="lf-check"><input type="checkbox" id="lf-settled" ${ex.settled ? 'checked' : ''}><span id="lf-slabel"></span></label>
       <input type="date" class="date-input wide" id="lf-sdate" value="${ex.settledDate || today()}" max="${today()}" style="${ex.settled ? '' : 'display:none'}">` : ''}
     <div class="modal-actions">
       ${ex ? `<button class="btn-del" data-m="del">🗑️</button>` : `<button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>`}
       <button class="btn-primary" data-m="ok">✓ ${L('সেভ করুন', 'Save')}</button></div>`, card => {
+    let parts = ex ? (ex.payments || []).map(p => ({ ...p })) : [];
+    const paintParts = () => {
+      if (!ex) return;
+      card.querySelector('#lf-parts-l').textContent = type === 'took'
+        ? tx('কিছুটা শোধ করেছেন? (আংশিক শোধ)', 'Paid back a part?') : tx('কিছুটা ফেরত পেয়েছেন? (আংশিক)', 'Got a part back?');
+      card.querySelector('#lf-parts-list').innerHTML = parts.map((p, i) => `<div class="lf-prow">
+        <span>✓ ${esc(shortDate(p.date))}</span><b>${money(p.amount)}</b><button class="btn-x" data-rmpart="${i}" aria-label="Remove">✕</button></div>`).join('');
+      card.querySelectorAll('[data-rmpart]').forEach(b => b.onclick = () => { parts.splice(Number(b.dataset.rmpart), 1); paintParts(); });
+      const total = round2(Number(card.querySelector('#lf-amt').value) || 0);
+      const paid = round2(parts.reduce((a, p) => a + p.amount, 0));
+      card.querySelector('#lf-left').innerHTML = paid
+        ? `${L('মোট', 'Total')} ${money(total)} − ${money(paid)} = <b>${money(Math.max(0, round2(total - paid)))} ${L('বাকি', 'left')}</b>` : '';
+    };
     const paint = () => {
+      paintParts();
       card.querySelectorAll('.lf-type button').forEach(b => b.classList.toggle('on', b.dataset.t === type));
       card.querySelector('#lf-plabel').textContent = type === 'took'
         ? tx('কার কাছ থেকে নিলেন?', 'Who did you borrow from?') : tx('কাকে দিলেন?', 'Who did you lend to?');
@@ -537,6 +673,18 @@ function loanForm(id) {
     if (sc) sc.onchange = () => { card.querySelector('#lf-sdate').style.display = sc.checked ? '' : 'none'; };
     const cancel = card.querySelector('[data-m=cancel]');
     if (cancel) cancel.onclick = closeModal;
+    const addPart = card.querySelector('[data-m=addpart]');
+    if (addPart) {
+      card.querySelector('#lf-amt').addEventListener('input', paintParts);
+      addPart.onclick = () => {
+        const a = round2(Number(card.querySelector('#lf-pamt').value));
+        const d = card.querySelector('#lf-pdate').value || today();
+        if (!(a > 0)) { toast(tx('কত টাকা লিখুন', 'Enter an amount')); return; }
+        parts.push({ id: uid(), amount: a, date: d });
+        parts.sort((x, y) => x.date.localeCompare(y.date));
+        card.querySelector('#lf-pamt').value = ''; vibrate(15); paintParts();
+      };
+    }
     const del = card.querySelector('[data-m=del]');
     if (del) del.onclick = () => {
       closeModal();
@@ -555,8 +703,11 @@ function loanForm(id) {
       if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
       if (!date) { toast(tx('তারিখ দিন', 'Pick a date')); return; }
       if (ex) {
-        Object.assign(ex, { type, person, amount, date, note });
-        if (sc) { ex.settled = sc.checked; ex.settledDate = sc.checked ? (card.querySelector('#lf-sdate').value || today()) : null; }
+        Object.assign(ex, { type, person, amount, date, note, payments: parts });
+        const paid = round2(parts.reduce((a, p) => a + p.amount, 0));
+        if (sc && sc.checked) { ex.settled = true; ex.settledDate = card.querySelector('#lf-sdate').value || today(); }
+        else if (paid >= amount) { ex.settled = true; ex.settledDate = parts[parts.length - 1].date; }
+        else { ex.settled = false; ex.settledDate = null; }
       } else {
         loanList().push({ id: uid(), ts: Date.now(), type, person, amount, date, note, settled: false, settledDate: null });
         loanStatus = loanStatus === 'settled' ? 'pending' : loanStatus;
@@ -568,9 +719,9 @@ function loanForm(id) {
 }
 
 function exportLoansCSV() {
-  const rows = [['Date', 'Type', 'Person', 'Amount (INR)', 'Note', 'Status', 'Settled on']];
+  const rows = [['Date', 'Type', 'Person', 'Amount (INR)', 'Paid back (INR)', 'Remaining (INR)', 'Note', 'Status', 'Settled on']];
   [...loanList()].sort((a, b) => a.date.localeCompare(b.date)).forEach(x => rows.push([
-    x.date, x.type === 'took' ? 'Borrowed' : 'Lent', x.person, x.amount, x.note || '',
+    x.date, x.type === 'took' ? 'Borrowed' : 'Lent', x.person, x.amount, x.settled ? x.amount : paidOf(x), leftOf(x), x.note || '',
     x.settled ? (x.type === 'took' ? 'Repaid' : 'Got back') : 'Pending', x.settledDate || '']));
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   download(`expense-diary-loans-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
@@ -581,13 +732,13 @@ function exportLoansCSV() {
 let add = null;
 
 function openAdd() {
-  add = { step: 1, cat: null, item: null, amount: '', date: today(), note: '', editId: null };
+  add = { step: 1, cat: null, item: null, amount: '', date: today(), note: '', pay: state.settings.lastPay || 'cash', editId: null };
   openSheet();
 }
 function openEdit(id) {
   const x = state.expenses.find(e => e.id === id);
   if (!x) return;
-  add = { step: 3, cat: x.cat, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', editId: id };
+  add = { step: 3, cat: x.cat, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', pay: x.pay || null, editId: id };
   openSheet();
 }
 function openSheet() {
@@ -678,6 +829,8 @@ function step3HTML() {
     <div class="amount-box"><div class="l">${L('টাকার পরিমাণ', 'Amount')}</div>
       <div class="amount-display" id="amt-display"></div></div>
     <div class="quick">${[10, 20, 50, 100, 500].map(v => `<button data-plus="${v}">+${v}</button>`).join('')}</div>
+    <div class="sec-title" style="margin-bottom:6px">${L('কীভাবে দিলেন?', 'Paid by')}</div>
+    <div class="chips pay-chips">${PAYMODES.map(p => `<button class="chip ${add.pay === p.id ? 'on' : ''}" data-pay="${p.id}"><span class="e">${p.e}</span>${esc(tx(p.bn, p.en))}</button>`).join('')}</div>
     <div class="field-row">
       <button class="dchip ${add.date === t ? 'on' : ''}" data-date="${t}">${L('আজ', 'Today')}</button>
       <button class="dchip ${add.date === y ? 'on' : ''}" data-date="${y}">${L('গতকাল', 'Yesterday')}</button>
@@ -720,7 +873,8 @@ function saveExpense() {
   if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
   const note = ($('#note-in')?.value || '').trim();
   const date = $('#date-in')?.value || add.date;
-  const rec = { cat: add.cat, bn: add.item.bn, en: add.item.en, e: add.item.e, amount, note, date };
+  const rec = { cat: add.cat, bn: add.item.bn, en: add.item.en, e: add.item.e, amount, note, date, pay: add.pay || null };
+  if (add.pay) state.settings.lastPay = add.pay;
   let id;
   if (add.editId) {
     const x = state.expenses.find(e => e.id === add.editId);
@@ -799,6 +953,109 @@ function newItem() {
       add.item = { bn, en, e }; goStep(3);
     },
   });
+}
+
+/* ================= PIN LOCK ================= */
+let pinCtx = null, pinBuf = '', pinFails = 0, pinBlockedUntil = 0, hiddenAt = 0;
+const RELOCK_MS = 30000; // lock again after 30 s in the background
+
+async function hashPin(pin, salt) {
+  const data = new TextEncoder().encode(salt + ':' + pin);
+  if (window.crypto && crypto.subtle) {
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let h = 2166136261; // fallback when not on https
+  for (const b of data) { h ^= b; h = Math.imul(h, 16777619); }
+  return 'f' + (h >>> 0).toString(16);
+}
+async function checkPin(pin) { const p = state.settings.pin; return !!p && (await hashPin(pin, p.salt)) === p.hash; }
+
+function openPinPad(ctx) {
+  pinCtx = ctx; pinBuf = '';
+  const lk = $('#lock'); lk.classList.add('show'); lk.setAttribute('aria-hidden', 'false');
+  $('#lock-reset').hidden = true; $('#lock .lock-inner').hidden = false;
+  $('#lock-pad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
+    .map(k => (k ? `<button data-pin="${k}">${k}</button>` : '<span></span>')).join('');
+  paintPin(ctx.msg || '', !!ctx.msg);
+}
+function closePinPad() {
+  pinCtx = null;
+  const lk = $('#lock'); lk.classList.remove('show'); lk.setAttribute('aria-hidden', 'true');
+}
+function paintPin(msg, err) {
+  $('#lock-title').textContent = pinCtx.title;
+  const m = $('#lock-msg'); m.textContent = msg || ''; m.classList.toggle('err', !!err);
+  $$('#pin-dots i').forEach((d, i) => d.classList.toggle('on', i < pinBuf.length));
+  const c = $('#lock-cancel'); c.hidden = !pinCtx.cancelable; c.textContent = tx('বাতিল', 'Cancel');
+  const f = $('#lock-forgot'); f.hidden = pinCtx.mode !== 'unlock'; f.textContent = tx('PIN ভুলে গেছেন?', 'Forgot PIN?');
+}
+function pinShake(msg) {
+  pinBuf = ''; paintPin(msg, true); vibrate([60, 40, 60]);
+  const d = $('#pin-dots'); d.classList.remove('shake'); void d.offsetWidth; d.classList.add('shake');
+}
+async function pinPress(k) {
+  if (!pinCtx) return;
+  if (pinCtx.mode === 'unlock' && Date.now() < pinBlockedUntil) {
+    pinShake(tx(`অনেকবার ভুল হয়েছে। ${Math.ceil((pinBlockedUntil - Date.now()) / 1000)} সেকেন্ড পরে চেষ্টা করুন`, `Too many wrong tries. Wait ${Math.ceil((pinBlockedUntil - Date.now()) / 1000)} seconds`));
+    return;
+  }
+  if (k === '⌫') pinBuf = pinBuf.slice(0, -1);
+  else if (pinBuf.length < 4) pinBuf += k;
+  vibrate(8); paintPin('');
+  if (pinBuf.length === 4) {
+    const v = pinBuf, ctx = pinCtx;
+    await new Promise(r => setTimeout(r, 160));
+    if (pinCtx === ctx) ctx.onDone(v);
+  }
+}
+function lockApp() {
+  document.documentElement.classList.add('locked');
+  openPinPad({
+    mode: 'unlock', title: tx('PIN দিয়ে খুলুন', 'Enter your PIN'),
+    onDone: async pin => {
+      if (await checkPin(pin)) {
+        pinFails = 0; document.documentElement.classList.remove('locked'); closePinPad(); render();
+      } else if (++pinFails >= 5) {
+        pinFails = 0; pinBlockedUntil = Date.now() + 30000;
+        pinShake(tx('৫ বার ভুল হয়েছে। ৩০ সেকেন্ড পরে চেষ্টা করুন', 'Too many wrong tries. Wait 30 seconds'));
+      } else pinShake(tx('ভুল PIN, আবার চেষ্টা করুন', 'Wrong PIN, try again'));
+    },
+  });
+}
+function setPinFlow(msg) {
+  openPinPad({
+    mode: 'set', cancelable: true, msg, title: tx('নতুন ৪ সংখ্যার PIN দিন', 'Choose a 4-digit PIN'),
+    onDone: p1 => openPinPad({
+      mode: 'set', cancelable: true, title: tx('একই PIN আবার দিন', 'Enter the same PIN again'),
+      onDone: async p2 => {
+        if (p1 !== p2) return setPinFlow(tx('দুটো PIN মেলেনি, আবার দিন', "The PINs didn't match. Try again"));
+        const salt = uid();
+        state.settings.pin = { salt, hash: await hashPin(p1, salt) };
+        saveState(); closePinPad(); render();
+        toast('🔒 ' + tx('PIN লক চালু হয়েছে', 'PIN lock is on'));
+      },
+    }),
+  });
+}
+function verifyPinThen(fn) {
+  openPinPad({
+    mode: 'verify', cancelable: true, title: tx('এখনকার PIN দিন', 'Enter your current PIN'),
+    onDone: async p => { if (await checkPin(p)) fn(); else pinShake(tx('ভুল PIN', 'Wrong PIN')); },
+  });
+}
+function showResetPanel(step) {
+  $('#lock .lock-inner').hidden = true;
+  const r = $('#lock-reset'); r.hidden = false;
+  r.innerHTML = step === 1
+    ? `<div class="lock-big">🔑</div><div class="lock-title">${L('PIN ভুলে গেছেন?', 'Forgot your PIN?')}</div>
+      <p>${L('PIN ছাড়া অ্যাপ খোলার একমাত্র উপায় হল এই ফোনের সব হিসাব মুছে নতুন করে শুরু করা। আগে নেওয়া ব্যাকআপ ফাইল থাকলে পরে Settings → Restore দিয়ে সব ফেরত আনতে পারবেন।', 'The only way to open the app without the PIN is to delete all data on this phone and start again. If you have a backup file, you can bring everything back later from Settings → Restore.')}</p>
+      <button class="lock-danger" data-reset="2">${L('সব মুছে নতুন করে শুরু করুন', 'Delete all data and reset')}</button>
+      <button class="lock-back" data-reset="back">${L('ফিরে যান', 'Go back')}</button>`
+    : `<div class="lock-big">⚠️</div><div class="lock-title">${L('আপনি কি নিশ্চিত?', 'Are you sure?')}</div>
+      <p>${L('সব খরচ আর ধার-দেনার হিসাব চিরতরে মুছে যাবে। এটা আর ফেরানো যাবে না।', 'Every expense and loan record will be deleted for good. This cannot be undone.')}</p>
+      <button class="lock-danger" data-reset="do">${L('হ্যাঁ, সব মুছে দিন', 'Yes, delete everything')}</button>
+      <button class="lock-back" data-reset="back">${L('না, ফিরে যান', 'No, go back')}</button>`;
 }
 
 /* ================= TOAST & FX ================= */
@@ -916,10 +1173,10 @@ function exportBackup() {
   toast('✓ ' + tx('ব্যাকআপ ফাইল ডাউনলোড হয়েছে', 'Backup downloaded'));
 }
 function exportCSV() {
-  const rows = [['Date', 'Category', 'Item', 'Amount (INR)', 'Note']];
+  const rows = [['Date', 'Category', 'Item', 'Amount (INR)', 'Paid by', 'Note']];
   [...state.expenses].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts).forEach(x => {
     const c = getCat(x.cat);
-    rows.push([x.date, tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.note || '']);
+    rows.push([x.date, tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.pay ? payInfo(x.pay).en : '', x.note || '']);
   });
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   download(`expense-diary-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
@@ -965,6 +1222,16 @@ document.addEventListener('click', e => {
   if (!t) return;
   const d = t.dataset;
 
+  if (d.pin) return pinPress(d.pin);
+  if (t.id === 'lock-cancel') return closePinPad();
+  if (t.id === 'lock-forgot') return showResetPanel(1);
+  if (d.reset) {
+    if (d.reset === '2') return showResetPanel(2);
+    if (d.reset === 'back') { $('#lock-reset').hidden = true; $('#lock .lock-inner').hidden = false; return; }
+    const lg = state.settings.lang; state = defaultState(); state.settings.lang = lg; saveState();
+    document.documentElement.classList.remove('locked'); closePinPad(); render();
+    return toast(tx('সব মুছে নতুন করে শুরু হয়েছে', 'App has been reset'));
+  }
   if (t.classList.contains('nav-btn')) return showView(d.view);
   if (t.id === 'fab') return openAdd();
   if (t.id === 'sheet-close') return closeSheet();
@@ -1007,6 +1274,10 @@ document.addEventListener('click', e => {
     const [cid, idx] = d.search.split('|');
     add.cat = cid; add.item = catItems(getCat(cid))[Number(idx)]; return goStep(3);
   }
+  if (d.pay) {
+    add.pay = d.pay; vibrate(8);
+    $$('.pay-chips .chip').forEach(b => b.classList.toggle('on', b === t)); return;
+  }
   if (d.key) return pressKey(d.key);
   if (d.plus) { add.amount = String(round2(Number(add.amount || 0) + Number(d.plus))); vibrate(8); return updateAmount(true); }
   if (d.date) {
@@ -1027,6 +1298,13 @@ document.addEventListener('click', e => {
     case 'new-item': return newItem();
     case 'export': return exportBackup();
     case 'csv': return exportCSV();
+    case 'report': return printReport();
+    case 'pin-set': return setPinFlow();
+    case 'pin-change': return verifyPinThen(() => setPinFlow());
+    case 'pin-remove': return verifyPinThen(() => {
+      state.settings.pin = null; saveState(); closePinPad(); render();
+      toast('🔓 ' + tx('PIN লক বন্ধ হয়েছে', 'PIN lock is off'));
+    });
     case 'loans-csv': return exportLoansCSV();
     case 'add-loan': return loanForm();
     case 'import': return $('#import-file').click();
@@ -1076,6 +1354,12 @@ document.addEventListener('input', e => {
 
 // keyboard support for amount (desktop)
 document.addEventListener('keydown', e => {
+  if (pinCtx) {
+    if (/^[0-9]$/.test(e.key)) pinPress(e.key);
+    else if (e.key === 'Backspace') pinPress('⌫');
+    else if (e.key === 'Escape' && pinCtx.cancelable) closePinPad();
+    e.preventDefault(); return;
+  }
   if (!add || add.step !== 3 || $('#modal').classList.contains('open')) return;
   if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
     if (e.key === 'Enter') saveExpense();
@@ -1102,7 +1386,9 @@ window.addEventListener('popstate', () => {
 // re-render when the day changes (app left open overnight)
 let lastDay = today();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && today() !== lastDay) { lastDay = today(); viewMonth = today().slice(0, 7); render(); }
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (state.settings.pin && !document.documentElement.classList.contains('locked') && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) lockApp();
+  if (today() !== lastDay) { lastDay = today(); viewMonth = today().slice(0, 7); render(); }
 });
 
 /* ================= PWA ================= */
@@ -1113,4 +1399,5 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+if (state.settings.pin) lockApp();
 render();
