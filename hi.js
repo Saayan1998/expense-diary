@@ -127,7 +127,7 @@ const HI_NAMES = {
 
   // income sources
   'Income': 'आय', 'Salary': 'तनख़्वाह / वेतन', 'Business': 'व्यापार', 'Freelance / Part-time': 'फ्रीलांस / पार्ट-टाइम', 'Tuition (teaching)': 'ट्यूशन पढ़ाना',
-  'Rent received': 'किराया मिला', 'Interest / Dividend': 'ब्याज / डिविडेंड', 'Pension': 'पेंशन', 'Bonus': 'बोनस', 'Gift received': 'उपहार मिला',
+  'From family / friend (no need to return)': 'परिवार / दोस्त से मिले (लौटाने नहीं)', 'Rent received': 'किराया मिला', 'Interest / Dividend': 'ब्याज / डिविडेंड', 'Pension': 'पेंशन', 'Bonus': 'बोनस', 'Gift received': 'उपहार मिला',
   'Refund / Cashback': 'रिफ़ंड / कैशबैक', 'Sold something': 'सामान बेचा', 'Other income': 'अन्य आय',
 
   // payment modes
@@ -227,5 +227,10 @@ const HI_UI = {
   'records': 'हिसाब', 'record': 'हिसाब', 'records (expenses & income) will be deleted': 'हिसाब (ख़र्च और आय) मिट जाएँगे', 'record will be deleted': 'हिसाब मिट जाएगा',
   // navigation, header and menu
   'Daily': 'रोज़ाना', 'Monthly': 'मासिक', 'Loans': 'उधार', 'Settings': 'सेटिंग्स', 'Daily spending tracker': 'रोज़ का ख़र्च हिसाब',
-  'Choose language': 'भाषा चुनें', 'Language changed': 'भाषा बदल गई', 'Close': 'बंद करें', 'repaid': 'चुकाया', 'received': 'मिला',
+  'Choose language': 'भाषा चुनें', 'Language changed': 'भाषा बदल गई', 'Close': 'बंद करें', 'repaid': 'चुकाया', 'Report for this month': 'इस महीने की रिपोर्ट', 'Save PDF or share': 'PDF सेव या शेयर करें',
+  'Monthly report': 'मासिक रिपोर्ट', 'How would you like the report?': 'रिपोर्ट कैसे चाहिए?', 'Share as a picture': 'तस्वीर के रूप में शेयर करें',
+  'Send on WhatsApp, Facebook or any app': 'WhatsApp, Facebook या किसी भी ऐप पर भेजें', 'Share as a message': 'मैसेज के रूप में शेयर करें',
+  'A short written summary': 'लिखा हुआ छोटा हिसाब', 'Save as PDF or print': 'PDF सेव या प्रिंट करें', 'Choose "Save as PDF" on the print page': 'प्रिंट वाले पेज पर "Save as PDF" चुनें',
+  'Copied — paste it in any app': 'कॉपी हो गया — किसी भी ऐप में पेस्ट करें', 'Could not share': 'शेयर नहीं हो सका', 'Making the picture…': 'तस्वीर बन रही है…',
+  'Picture saved in Downloads': 'तस्वीर Downloads में सेव हुई', 'Who gave it? e.g. Father, brother, friend Rahul': 'किसने दिए? जैसे: पिताजी, भाई, दोस्त राहुल', 'received': 'मिला',
 };

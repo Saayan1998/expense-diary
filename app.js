@@ -95,6 +95,7 @@ const PAY_COLORS = { cash: '#20c997', upi: '#6a4cff', card: '#ff5c9a', bank: '#4
 /* ================= INCOME SOURCES ================= */
 const INCOME_SOURCES = [
   { id: 'salary', bn: 'মাইনে / বেতন', en: 'Salary', e: '💼' },
+  { id: 'family', bn: 'পরিবার / বন্ধুর থেকে পেলাম (ফেরত দিতে হবে না)', en: 'From family / friend (no need to return)', e: '👨‍👩‍👧' },
   { id: 'business', bn: 'ব্যবসা', en: 'Business', e: '🏪' },
   { id: 'freelance', bn: 'ফ্রিল্যান্স / পার্ট-টাইম', en: 'Freelance / Part-time', e: '💻' },
   { id: 'tuition', bn: 'টিউশন পড়ানো', en: 'Tuition (teaching)', e: '👩‍🏫' },
@@ -398,7 +399,7 @@ function renderMonthly() {
   $('#view-monthly').innerHTML = `
     ${monthNavHTML(total)}
     ${balanceCardHTML(mk)}
-    ${list.length || incByMonth(mk).length ? `<button class="report-btn" data-act="report">📄 ${L('এই মাসের PDF রিপোর্ট', 'PDF report for this month')}<small>${L('ডাউনলোড বা প্রিন্ট', 'Save or print')}</small></button>` : ''}
+    ${list.length || incByMonth(mk).length ? `<button class="report-btn" data-act="report">📄 ${L('এই মাসের রিপোর্ট', 'Report for this month')}<small>${L('PDF সেভ বা শেয়ার করুন', 'Save PDF or share')}</small></button>` : ''}
     <div class="card">
       <div style="font-size:13px;color:var(--muted)">${L('এই মাসের মোট খরচ', 'Total this month')}</div>
       <div class="sum-big" id="m-total">${money(total)}</div>
@@ -464,6 +465,149 @@ function payBreakdown(list) {
   list.forEach(x => { const k = x.pay || 'none'; m.set(k, (m.get(k) || 0) + x.amount); });
   return [...m.entries()].sort((a, b) => b[1] - a[1])
     .map(([k, v]) => ({ p: payInfo(k), v: round2(v), pct: total ? Math.round((v / total) * 100) : 0 }));
+}
+
+/* ================= REPORT: MENU, SHARE AS TEXT / IMAGE ================= */
+function reportMenu() {
+  modal(`<h3>📄 ${L('মাসিক রিপোর্ট', 'Monthly report')} — ${esc(monthLabel(viewMonth))}</h3>
+    <p>${L('কীভাবে রিপোর্টটা চান?', 'How would you like the report?')}</p>
+    <button class="set-btn" data-act="rep-img"><span class="ic">🖼️</span><span>${L('ছবি হিসেবে শেয়ার করুন', 'Share as a picture')}<small>${L('WhatsApp, Facebook বা যেকোনো অ্যাপে পাঠান', 'Send on WhatsApp, Facebook or any app')}</small></span></button>
+    <button class="set-btn" data-act="rep-txt"><span class="ic">💬</span><span>${L('মেসেজ হিসেবে শেয়ার করুন', 'Share as a message')}<small>${L('লেখা আকারে ছোট হিসাব', 'A short written summary')}</small></span></button>
+    <button class="set-btn" data-act="rep-pdf"><span class="ic">📄</span><span>${L('PDF সেভ বা প্রিন্ট করুন', 'Save as PDF or print')}<small>${L('প্রিন্টের পাতায় "Save as PDF" বেছে নিন', 'Choose "Save as PDF" on the print page')}</small></span></button>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বন্ধ করুন', 'Close')}</button></div>`, card => {
+    card.querySelector('[data-m=cancel]').onclick = () => closeModal();
+  });
+}
+
+function reportData(mk) {
+  const list = byMonth(mk), incs = incByMonth(mk);
+  const exp = sum(list), inc = sum(incs);
+  const cm = new Map();
+  list.forEach(x => cm.set(x.cat, (cm.get(x.cat) || 0) + x.amount));
+  const cats = [...cm.entries()].map(([id, v]) => ({ c: getCat(id), v: round2(v), pct: exp ? Math.round((v / exp) * 100) : 0 })).sort((a, b) => b.v - a.v);
+  const dim = daysInMonth(mk), elapsed = mk === today().slice(0, 7) ? pd(today()).getDate() : dim;
+  return { mk, list, incs, exp, inc, saved: round2(inc - exp), cats, pays: payBreakdown(list), avg: exp / Math.max(1, elapsed) };
+}
+
+function reportText(mk) {
+  const d = reportData(mk);
+  const lines = [`📒 Expense Diary — ${monthLabel(mk)}`, ''];
+  if (d.inc) lines.push(`💰 ${tx('আয়', 'Income')}: ${money(d.inc)}`);
+  lines.push(`💸 ${tx('খরচ', 'Expense')}: ${money(d.exp)}`);
+  if (d.inc) lines.push(d.saved >= 0 ? `✅ ${tx('সঞ্চয়', 'Saved')}: ${money(d.saved)}` : `⚠️ ${tx('বেশি খরচ', 'Overspent')}: ${money(-d.saved)}`);
+  if (d.cats.length) {
+    lines.push('', `📊 ${tx('কোন খাতে কত খরচ', 'Spending by category')}:`);
+    d.cats.slice(0, 8).forEach(c => lines.push(`${c.c.icon} ${tx(c.c.bn, c.c.en)} — ${money(c.v)} (${c.pct}%)`));
+  }
+  if (d.pays.length && d.exp) lines.push('', `💳 ${tx('কীভাবে খরচ হল', 'Paid by')}: ` + d.pays.map(p => `${tx(p.p.bn, p.p.en)} ${money(p.v)}`).join(', '));
+  return lines.join('\n');
+}
+
+async function shareReportText() {
+  const text = reportText(viewMonth);
+  try {
+    if (navigator.share) { await navigator.share({ title: `Expense Diary — ${monthLabel(viewMonth)}`, text }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('📋 ' + tx('কপি হয়েছে — যেকোনো অ্যাপে পেস্ট করুন', 'Copied — paste it in any app')); }
+  catch (e) { toast(tx('শেয়ার করা গেল না', 'Could not share')); }
+}
+
+async function drawReportCard(mk) {
+  const d = reportData(mk);
+  const FONT = '"Hind Siliguri", "Nirmala UI", "Noto Sans", sans-serif', NUM = 'Poppins, ' + FONT;
+  try { await Promise.all([document.fonts.load(`700 40px "Hind Siliguri"`), document.fonts.load('700 40px Poppins')]); } catch (e) { /* use system fonts */ }
+  const cats = d.cats.slice(0, 8);
+  const W = 1080, H = 470 + (d.inc ? 250 : 200) + (cats.length ? 110 + cats.length * 92 : 0) + (d.pays.length && d.exp ? 190 : 0) + 110;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
+  const txt = (t, x, y, font, color, align = 'left') => { c.font = font; c.fillStyle = color; c.textAlign = align; c.fillText(t, x, y); };
+  const fit = (t, maxW, font) => { c.font = font; if (c.measureText(t).width <= maxW) return t; while (t.length > 1 && c.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t + '…'; };
+
+  c.fillStyle = '#f3f0fb'; c.fillRect(0, 0, W, H);
+  // header
+  const g = c.createLinearGradient(0, 0, W, 360); g.addColorStop(0, '#6a4cff'); g.addColorStop(.55, '#a84cff'); g.addColorStop(1, '#ff5c9a');
+  rr(40, 40, W - 80, 340, 48); c.fillStyle = g; c.fill();
+  c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.arc(W - 120, 90, 170, 0, Math.PI * 2); c.fill();
+  const logo = new Image(); logo.src = 'icons/icon-192.png';
+  await new Promise(r => { logo.onload = r; logo.onerror = r; });
+  if (logo.naturalWidth) c.drawImage(logo, 90, 90, 120, 120);
+  txt('Expense Diary', 240, 145, `700 56px ${FONT}`, '#fff');
+  txt(tx('মাসিক রিপোর্ট', 'Monthly report'), 240, 200, `500 36px ${FONT}`, 'rgba(255,255,255,.9)');
+  txt(monthLabel(mk), 90, 320, `700 64px ${FONT}`, '#fff');
+
+  // income / expense / saved boxes
+  let y = 420;
+  const box = (x, w, label, val, bg, fg) => {
+    rr(x, y, w, 190, 36); c.fillStyle = bg; c.fill();
+    txt(label, x + 32, y + 64, `600 32px ${FONT}`, fg === '#fff' ? 'rgba(255,255,255,.9)' : '#7a7393');
+    txt(fit(money(val), w - 64, `700 54px ${NUM}`), x + 32, y + 145, `700 54px ${NUM}`, fg);
+  };
+  if (d.inc) {
+    const over = d.exp > d.inc, bw = (W - 80 - 40) / 3;
+    box(40, bw, '💰 ' + tx('আয়', 'Income'), d.inc, !over && d.inc !== d.exp ? '#12b886' : '#fff', !over && d.inc !== d.exp ? '#fff' : '#1c1438');
+    box(60 + bw, bw, '💸 ' + tx('খরচ', 'Expense'), d.exp, over ? '#f03e3e' : '#fff', over ? '#fff' : '#1c1438');
+    box(80 + bw * 2, bw, (d.saved >= 0 ? '✅ ' + tx('সঞ্চয়', 'Saved') : '⚠️ ' + tx('বেশি খরচ', 'Overspent')), Math.abs(d.saved), '#fff', d.saved >= 0 ? '#0ca678' : '#e03131');
+    y += 250;
+  } else {
+    const bw = (W - 80 - 20) / 2;
+    box(40, bw, '💸 ' + tx('মোট খরচ', 'Total spent'), d.exp, '#fff', '#6a4cff');
+    box(60 + bw, bw, tx('দৈনিক গড়', 'Daily average'), d.avg, '#fff', '#1c1438');
+    y += 250;
+  }
+
+  // categories
+  if (cats.length) {
+    rr(40, y - 10, W - 80, 90 + cats.length * 92, 40); c.fillStyle = '#fff'; c.fill();
+    txt('📊 ' + tx('কোন খাতে কত খরচ', 'Spending by category'), 80, y + 50, `700 38px ${FONT}`, '#1c1438');
+    y += 100;
+    cats.forEach(k => {
+      txt(k.c.icon, 80, y + 30, `40px ${FONT}`, '#000');
+      txt(fit(tx(k.c.bn, k.c.en), 520, `600 34px ${FONT}`), 140, y + 28, `600 34px ${FONT}`, '#1c1438');
+      txt(money(k.v), W - 80, y + 28, `700 34px ${NUM}`, '#1c1438', 'right');
+      txt(k.pct + '%', W - 300, y + 28, `500 28px ${NUM}`, '#7a7393', 'right');
+      rr(140, y + 46, W - 220, 14, 7); c.fillStyle = '#ebe7f5'; c.fill();
+      const bg2 = c.createLinearGradient(140, 0, W - 80, 0); bg2.addColorStop(0, k.c.color[0]); bg2.addColorStop(1, k.c.color[1]);
+      rr(140, y + 46, Math.max(14, (W - 220) * k.pct / 100), 14, 7); c.fillStyle = bg2; c.fill();
+      y += 92;
+    });
+    y += 30;
+  }
+
+  // payment modes
+  if (d.pays.length && d.exp) {
+    txt('💳 ' + tx('কীভাবে খরচ হল', 'Paid by'), 60, y + 40, `700 36px ${FONT}`, '#1c1438');
+    let x = 60; y += 70;
+    d.pays.forEach(p => {
+      const label = `${p.p.e} ${tx(p.p.bn, p.p.en)}  ${money(p.v)}`;
+      c.font = `600 30px ${FONT}`; const w = c.measureText(label).width + 48;
+      if (x + w > W - 60) { x = 60; y += 76; }
+      rr(x, y, w, 62, 31); c.fillStyle = '#fff'; c.fill();
+      txt(label, x + 24, y + 42, `600 30px ${FONT}`, PAY_COLORS[p.p.id] === '#c9c2dd' ? '#7a7393' : PAY_COLORS[p.p.id]);
+      x += w + 14;
+    });
+    y += 110;
+  }
+  txt(`Expense Diary · ${shortDate(today())}`, W / 2, H - 50, `500 28px ${FONT}`, '#a59dc4', 'center');
+  return new Promise(res => cv.toBlob(res, 'image/png'));
+}
+
+async function shareReportImage() {
+  toast('🖼️ ' + tx('ছবি তৈরি হচ্ছে…', 'Making the picture…'));
+  const mk = viewMonth;
+  const blob = await drawReportCard(mk);
+  const name = `Expense-Diary-${mk}.png`;
+  const file = new File([blob], name, { type: 'image/png' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: `Expense Diary — ${monthLabel(mk)}` });
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  toast('✓ ' + tx('ছবি Downloads-এ সেভ হয়েছে', 'Picture saved in Downloads'));
 }
 
 /* ================= MONTHLY PDF REPORT ================= */
@@ -982,7 +1126,7 @@ function step3HTML() {
       <button class="dchip ${add.date === y ? 'on' : ''}" data-date="${y}">${L('গতকাল', 'Yesterday')}</button>
       <input type="date" class="date-input" id="date-in" value="${add.date}" max="${t}">
     </div>
-    <input type="text" class="note-input" id="note-in" maxlength="80" value="${esc(add.note)}" placeholder="📝 ${esc(tx('নোট (ইচ্ছামতো) — যেমন: মায়ের জন্য', 'Note (optional) — e.g. for mom'))}">
+    <input type="text" class="note-input" id="note-in" maxlength="80" value="${esc(add.note)}" placeholder="📝 ${esc(inc && add.cat === 'family' ? tx('কে দিলেন? যেমন: বাবা, দাদা, বন্ধু রাহুল', 'Who gave it? e.g. Father, brother, friend Rahul') : tx('নোট (ইচ্ছামতো) — যেমন: মায়ের জন্য', 'Note (optional) — e.g. for mom'))}">
     <div class="keypad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(k => `<button data-key="${k}">${k}</button>`).join('')}</div>
     <div class="save-row">
       ${add.editId ? `<button class="btn-del" data-act="delete">🗑️</button>` : ''}
@@ -1066,9 +1210,9 @@ function modal(html, onReady) {
   m.classList.add('open'); m.setAttribute('aria-hidden', 'false');
   onReady && onReady($('#modal-card'));
 }
-function closeModal(keepExit) {
+function closeModal() {
   const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true');
-  if (exitAsked) { exitAsked = false; if (!keepExit) pushGuard(); }
+  if (exitAsked) { exitAsked = false; refillGuards(); }
 }
 
 function confirmBox(title, text, okText, onOk, danger = true) {
@@ -1555,7 +1699,10 @@ document.addEventListener('click', e => {
     case 'new-item': return newItem();
     case 'export': return exportBackup();
     case 'csv': return exportCSV();
-    case 'report': return printReport();
+    case 'report': return reportMenu();
+    case 'rep-pdf': closeModal(); return printReport();
+    case 'rep-img': closeModal(); return shareReportImage();
+    case 'rep-txt': closeModal(); return shareReportText();
     case 'pin-set': return setPinFlow();
     case 'bio': return bioUnlock();
     case 'bio-on': return bioRegister();
@@ -1639,11 +1786,20 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 $('#import-file').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
 
 /* ================= PHONE BACK BUTTON =================
-   One extra "guard" history entry sits on top of the app. Each back press removes it;
-   we undo one step inside the app (close a popup, go back a step, go to Daily) and put
-   the guard back. On the Daily page we ask before letting the app close. */
-let exitAsked = false;
-function pushGuard() { if (!history.state || !history.state.guard) history.pushState({ guard: 1 }, ''); }
+   The app keeps a few "guard" history entries on top of its first page. Each press of the
+   phone's back button removes one; we undo one step inside the app (close a popup, go back a
+   step, go to Daily) instead of leaving. On the Daily page we ask before closing.
+   Chrome ignores history entries that a page adds without a tap from the user, so guards are
+   only added (refilled) right when the user taps or types — never from code on its own. */
+const GUARD_MAX = 4;
+let guardDepth = 0, exitAsked = false, ignorePop = 0;
+function refillGuards() {
+  if (exitAsked) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  while (guardDepth < GUARD_MAX) { guardDepth++; history.pushState({ guard: guardDepth }, ''); }
+}
+['click', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, refillGuards, true));
+
 function askExit() {
   exitAsked = true;
   modal(`<div class="exit-ic">👋</div><h3 style="text-align:center">${L('অ্যাপ বন্ধ করবেন?', 'Close Expense Diary?')}</h3>
@@ -1651,30 +1807,36 @@ function askExit() {
     <div class="modal-actions"><button class="btn-ghost" data-m="stay">${L('না, থাকুন', 'No, stay')}</button>
     <button class="btn-primary" data-m="exit">${L('হ্যাঁ, বন্ধ করুন', 'Yes, close')}</button></div>`, card => {
     card.querySelector('[data-m=stay]').onclick = () => closeModal();
-    card.querySelector('[data-m=exit]').onclick = () => {
-      closeModal(true);           // leave the guard off: we are on the first page now
-      window.close();             // works in most installed apps
-      setTimeout(() => toast(tx('বন্ধ করতে আরেকবার Back চাপুন', 'Press back once more to close')), 250);
-    };
+    card.querySelector('[data-m=exit]').onclick = leaveApp;
   });
 }
-window.addEventListener('popstate', () => {
-  if (exitAsked) return;                          // back pressed again on the exit question → app closes
+function leaveApp() {
+  exitAsked = false;
+  const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true');
+  window.close();                                   // closes the installed app on most phones
+  setTimeout(() => {                                // still open → go to the first page, so one more back closes it
+    if (guardDepth > 0) { ignorePop++; history.go(-guardDepth); }
+    toast(tx('বন্ধ করতে আরেকবার Back চাপুন', 'Press back once more to close'));
+  }, 250);
+}
+window.addEventListener('popstate', e => {
+  guardDepth = (e.state && e.state.guard) || 0;
+  if (ignorePop) { ignorePop--; return; }
+  if (exitAsked) return leaveApp();                 // back pressed again on the "close?" question
   if ($('#lock').classList.contains('show')) {
     if (pinCtx && pinCtx.cancelable) closePinPad();
-    return pushGuard();
+    return;
   }
-  if ($('#modal').classList.contains('open')) { closeModal(); return pushGuard(); }
+  if ($('#modal').classList.contains('open')) return closeModal();
   if ($('#sheet').classList.contains('open')) {
     if (add && add.step > 1 && !(add.editId && add.step === 3)) goStep(add.kind === 'income' && add.step === 3 ? 1 : add.step - 1);
     else closeSheet();
-    return pushGuard();
+    return;
   }
-  if (currentView !== 'daily') { showView('daily'); return pushGuard(); }
+  if (currentView !== 'daily') return showView('daily');
   askExit();
 });
 history.replaceState({ root: 1 }, '');
-pushGuard();
 
 // re-render when the day changes (app left open overnight)
 let lastDay = today();
