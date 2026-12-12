@@ -21,12 +21,13 @@ python -m http.server 5178
 তারপর ব্রাউজারে `http://localhost:5178` খুলুন।
 
 ## ফোনে ইনস্টল করা
-অ্যাপটা ফোনে ইনস্টল করতে হলে এটা কোনো **HTTPS** ঠিকানায় রাখতে হবে। এর জন্য বিনামূল্যের যেকোনো একটা উপায় ব্যবহার করতে পারেন:
-- **Netlify Drop** (app.netlify.com/drop): এই ফোল্ডারটা টেনে এনে ছেড়ে দিন
-- **GitHub Pages**: একটা repository-তে ফাইলগুলো রেখে Pages চালু করুন
+অ্যাপটা GitHub Pages-এ রাখা আছে: **https://saayan1998.github.io/khoroch-khata/**
 
-তারপর ফোনে Chrome দিয়ে লিংকটা খুলুন → ⋮ মেনু → **Install app / Add to Home screen**।
-iPhone হলে Safari → Share ⬆️ → **Add to Home Screen**।
+- **Android:** ফোনে Chrome দিয়ে লিংকটা খুলুন → নিচে "Install" ব্যানার এলে চাপুন, অথবা ⋮ মেনু → **Install app / Add to Home screen**।
+- **iPhone:** Safari দিয়ে খুলুন → Share ⬆️ → **Add to Home Screen**।
+
+### অ্যাপ আপডেট করা
+কোড বদলালে GitHub repository-তে (github.com/Saayan1998/khoroch-khata) ফাইলগুলো আবার আপলোড করুন, আর `sw.js`-এর `CACHE` নামের সংখ্যাটা বাড়িয়ে দিন (যেমন `v3` → `v4`)। ফোনের অ্যাপ পরের বার খুললে নিজে থেকেই আপডেট হয়ে যাবে। আপনার খরচের হিসাব মুছবে না।
 
 ## ফাইলগুলো
 | ফাইল | কী আছে |
