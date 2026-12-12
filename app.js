@@ -7,7 +7,7 @@ const LS_KEY = 'khoroch_khata_v1';
 
 /* ================= STATE ================= */
 function defaultState() {
-  return { expenses: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
+  return { expenses: [], loans: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
 }
 function loadState() {
   try {
@@ -92,7 +92,6 @@ function showView(v) {
   currentView = v;
   $$('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
   $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  $('#btn-settings').classList.toggle('active', v === 'settings');
   render();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -105,6 +104,7 @@ function render() {
   document.documentElement.lang = lang() === 'bn' ? 'bn' : 'en';
   if (currentView === 'daily') renderDaily();
   else if (currentView === 'monthly') renderMonthly();
+  else if (currentView === 'loans') renderLoans();
   else renderSettings();
 }
 
@@ -376,6 +376,7 @@ function renderSettings() {
         <small>${state.lastBackup ? L('শেষ ব্যাকআপ: ', 'Last backup: ') + esc(new Date(state.lastBackup).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })) : L('এখনও ব্যাকআপ নেওয়া হয়নি', 'No backup yet')}</small></span></button>
       <button class="set-btn" data-act="import"><span class="ic">⬆️</span><span>${L('ব্যাকআপ থেকে ফেরত আনুন', 'Restore from backup')}<small>${L('আগের ব্যাকআপ ফাইল বেছে নিন', 'Choose a backup file')}</small></span></button>
       <button class="set-btn" data-act="csv"><span class="ic">📊</span><span>${L('Excel (CSV) ফাইল ডাউনলোড', 'Download Excel (CSV)')}<small>${L('সব খরচের তালিকা', 'All expenses as a sheet')}</small></span></button>
+      <button class="set-btn" data-act="loans-csv"><span class="ic">🤝</span><span>${L('ধার-দেনার Excel (CSV)', 'Download loans (CSV)')}<small>${L('কার থেকে নিলেন, কাকে দিলেন', 'Money borrowed and lent')}</small></span></button>
     </div>
 
     <div class="set-title">⭐ ${L('আমার যোগ করা', 'My custom entries')}</div>
@@ -399,10 +400,181 @@ function renderSettings() {
     <div class="set-title">🗑️ ${L('খরচ মোছা', 'Delete expenses')}</div>
     <div class="card">
       <button class="set-btn" data-act="del-range"><span class="ic">📅</span><span>${L('একটা মাস বা তারিখের খরচ মুছুন', 'Delete a month or date range')}<small>${L('যেকোনো সময়ের তালিকা মুছে ফেলুন', 'Clear the list for any period')}</small></span></button>
-      <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ ও নিজের যোগ করা জিনিস', 'All expenses and custom items')}</small></span></button>
+      <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ, ধার-দেনা ও নিজের যোগ করা জিনিস', 'All expenses, loans and custom items')}</small></span></button>
       <p class="tip">💡 ${L('একটা খরচ মুছতে তালিকায় তার পাশের 🗑️ চাপুন। পুরো দিনের খরচ মুছতে দিনের কার্ডের 🗑️ চাপুন। মোছার পর কয়েক সেকেন্ড "ফেরত আনুন" চাপলে ফিরে আসবে।', 'Tap 🗑️ next to an expense to delete it, or the 🗑️ on a day card to delete that whole day. Tap "Undo" right after deleting to bring it back.')}</p>
     </div>
     <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary v1.1</div>`;
+}
+
+/* ================= LOANS (ধার-দেনা) ================= */
+let loanFilter = 'all';      // all | took | gave
+let loanStatus = 'pending';  // pending | settled | all
+const loanList = () => state.loans || (state.loans = []);
+const CHECK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+function loanText(type) {
+  return type === 'took'
+    ? { tag: tx('ধার নিয়েছি', 'I borrowed'), tick: tx('শোধ করেছি', 'Repaid'), done: tx('শোধ করেছি', 'Repaid on'), icon: '📥' }
+    : { tag: tx('ধার দিয়েছি', 'I lent'), tick: tx('ফেরত পেয়েছি', 'Got back'), done: tx('ফেরত পেয়েছি', 'Got back on'), icon: '📤' };
+}
+const shortDate = d => fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
+
+function loanRowHTML(x) {
+  const t = loanText(x.type), initial = [...x.person.trim()][0] || '?';
+  return `<div class="loan ${x.type} ${x.settled ? 'done' : ''}" id="loan-${esc(x.id)}">
+    <button class="ltick ${x.settled ? 'on' : ''}" data-loan-tick="${esc(x.id)}" aria-label="${esc(t.tick)}">
+      <span class="box">${CHECK}</span><span class="cap">${esc(t.tick)}</span></button>
+    <button class="lbody" data-loan-edit="${esc(x.id)}">
+      <div class="lav">${esc(initial.toUpperCase())}</div>
+      <div class="linfo"><div class="lname">${esc(x.person)}</div>
+        <div class="lmeta"><span class="ltag">${t.icon} ${esc(t.tag)}</span> · ${esc(shortDate(x.date))}</div>
+        ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}
+        ${x.settled ? `<div class="lsettled">✓ ${esc(t.done)} ${x.settledDate ? esc(shortDate(x.settledDate)) : ''}</div>` : ''}</div>
+      <div class="lamt">${money(x.amount)}</div>
+    </button></div>`;
+}
+
+function renderLoans() {
+  const all = loanList(), pend = all.filter(x => !x.settled);
+  const owe = pend.filter(x => x.type === 'took'), get = pend.filter(x => x.type === 'gave');
+
+  // person-wise balance of pending records
+  const people = new Map();
+  pend.forEach(x => {
+    const k = x.person.trim().toLowerCase();
+    const p = people.get(k) || { name: x.person.trim(), net: 0 };
+    p.net = round2(p.net + (x.type === 'gave' ? x.amount : -x.amount));
+    people.set(k, p);
+  });
+  const plist = [...people.values()].filter(p => p.net !== 0).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+
+  const list = all.filter(x => (loanFilter === 'all' || x.type === loanFilter) &&
+      (loanStatus === 'all' || (loanStatus === 'settled') === !!x.settled))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
+
+  const seg = (attr, cur, opts) => `<div class="seg">${opts.map(([v, label]) =>
+    `<button data-${attr}="${v}" class="${cur === v ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+
+  $('#view-loans').innerHTML = `
+    <div class="loan-sum">
+      <div class="ls owe"><div class="l">📥 ${L('আমাকে শোধ করতে হবে', 'I have to pay')}</div>
+        <div class="v" id="ls-owe">${money(sum(owe))}</div><div class="s">${owe.length} ${L('টি বাকি', owe.length === 1 ? 'pending' : 'pending')}</div></div>
+      <div class="ls get"><div class="l">📤 ${L('আমি ফেরত পাব', 'I will get back')}</div>
+        <div class="v" id="ls-get">${money(sum(get))}</div><div class="s">${get.length} ${L('টি বাকি', 'pending')}</div></div>
+    </div>
+    <button class="btn-primary full" data-act="add-loan">＋ ${L('নতুন ধার-দেনা লিখুন', 'Add money borrowed / lent')}</button>
+
+    ${plist.length ? `<div class="card" style="margin-top:14px">
+      <h4>👥 ${L('কার সঙ্গে কত বাকি', 'Balance by person')}</h4>
+      ${plist.map(p => `<div class="prow"><div class="lav sm">${esc(([...p.name][0] || '?').toUpperCase())}</div>
+        <div class="grow">${esc(p.name)}</div>
+        <div class="pnet ${p.net > 0 ? 'get' : 'owe'}">${p.net > 0 ? L('দেবে', 'owes you') : L('দিতে হবে', 'you owe')} <b>${money(Math.abs(p.net))}</b></div></div>`).join('')}
+    </div>` : ''}
+
+    <div class="loan-filters">
+      ${seg('lfilter', loanFilter, [['all', L('সব', 'All')], ['took', '📥 ' + L('নিয়েছি', 'Borrowed')], ['gave', '📤 ' + L('দিয়েছি', 'Lent')]])}
+      ${seg('lstatus', loanStatus, [['pending', L('বাকি', 'Pending')], ['settled', '✓ ' + L('শোধ হয়েছে', 'Settled')], ['all', L('সব', 'All')]])}
+    </div>
+
+    ${list.length ? `<div class="loan-list">${list.map(loanRowHTML).join('')}</div>
+      <div class="hint" style="text-align:center">☑️ ${L('শোধ হলে বাঁদিকের বক্সে টিক দিন। এডিট করতে নামে চাপুন।', 'Tick the box when it is paid back. Tap the name to edit.')}</div>`
+    : `<div class="empty"><div class="big">🤝</div>
+      <h3>${all.length ? L('এখানে কিছু নেই', 'Nothing here') : L('এখনও কোনো ধার-দেনা লেখা নেই', 'No loans recorded yet')}</h3>
+      <p>${all.length ? L('ওপরের ফিল্টার বদলে দেখুন', 'Try another filter above') : L('কারও থেকে টাকা নিলে বা কাউকে দিলে এখানে লিখে রাখুন', 'Note down money you borrow from or lend to someone')}</p></div>`}`;
+
+  countUp($('#ls-owe'), sum(owe));
+  countUp($('#ls-get'), sum(get));
+}
+
+function toggleLoan(id) {
+  const x = loanList().find(l => l.id === id);
+  if (!x) return;
+  const prev = { settled: x.settled, settledDate: x.settledDate };
+  x.settled = !x.settled;
+  x.settledDate = x.settled ? today() : null;
+  saveState(); vibrate(20); render();
+  const t = loanText(x.type);
+  if (x.settled) burst('✅');
+  toast(x.settled ? `✓ ${x.person} — ${money(x.amount)} ${t.tick}` : tx('আবার বাকি হিসেবে রাখা হল', 'Marked as pending again'), {
+    label: tx('ফেরত আনুন', 'Undo'),
+    fn: () => { Object.assign(x, prev); saveState(); render(); },
+  });
+}
+
+function loanForm(id) {
+  const ex = id ? loanList().find(x => x.id === id) : null;
+  let type = ex ? ex.type : 'took';
+  const names = [...new Set(loanList().map(x => x.person.trim()))];
+  modal(`<h3>${ex ? '✏️ ' + L('ধার-দেনা এডিট', 'Edit loan') : '🤝 ' + L('নতুন ধার-দেনা', 'New loan record')}</h3>
+    <div class="seg lf-type">
+      <button data-t="took">📥 ${L('আমি নিলাম', 'I borrowed')}</button>
+      <button data-t="gave">📤 ${L('আমি দিলাম', 'I lent')}</button></div>
+    <label id="lf-plabel"></label>
+    <input type="text" id="lf-person" list="lf-names" maxlength="40" autocomplete="off" value="${ex ? esc(ex.person) : ''}" placeholder="${esc(tx('নাম লিখুন', 'Name'))}">
+    <datalist id="lf-names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label>${L('টাকার পরিমাণ', 'Amount')} (₹)</label>
+    <input type="number" id="lf-amt" inputmode="decimal" min="0" step="0.01" value="${ex ? ex.amount : ''}" placeholder="0">
+    <label>${L('তারিখ', 'Date')}</label>
+    <input type="date" class="date-input wide" id="lf-date" value="${ex ? ex.date : today()}" max="${today()}">
+    <label>${L('নোট (ইচ্ছামতো)', 'Note (optional)')}</label>
+    <input type="text" id="lf-note" maxlength="80" value="${ex ? esc(ex.note || '') : ''}" placeholder="${esc(tx('যেমন: ভাড়ার জন্য', 'e.g. for rent'))}">
+    ${ex ? `<label class="lf-check"><input type="checkbox" id="lf-settled" ${ex.settled ? 'checked' : ''}><span id="lf-slabel"></span></label>
+      <input type="date" class="date-input wide" id="lf-sdate" value="${ex.settledDate || today()}" max="${today()}" style="${ex.settled ? '' : 'display:none'}">` : ''}
+    <div class="modal-actions">
+      ${ex ? `<button class="btn-del" data-m="del">🗑️</button>` : `<button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>`}
+      <button class="btn-primary" data-m="ok">✓ ${L('সেভ করুন', 'Save')}</button></div>`, card => {
+    const paint = () => {
+      card.querySelectorAll('.lf-type button').forEach(b => b.classList.toggle('on', b.dataset.t === type));
+      card.querySelector('#lf-plabel').textContent = type === 'took'
+        ? tx('কার কাছ থেকে নিলেন?', 'Who did you borrow from?') : tx('কাকে দিলেন?', 'Who did you lend to?');
+      const sl = card.querySelector('#lf-slabel');
+      if (sl) sl.textContent = type === 'took' ? tx('শোধ করে দিয়েছি', 'I have repaid this') : tx('টাকা ফেরত পেয়েছি', 'I got this money back');
+    };
+    paint();
+    if (!ex) setTimeout(() => card.querySelector('#lf-person').focus(), 250);
+    card.querySelectorAll('.lf-type button').forEach(b => b.onclick = () => { type = b.dataset.t; paint(); });
+    const sc = card.querySelector('#lf-settled');
+    if (sc) sc.onchange = () => { card.querySelector('#lf-sdate').style.display = sc.checked ? '' : 'none'; };
+    const cancel = card.querySelector('[data-m=cancel]');
+    if (cancel) cancel.onclick = closeModal;
+    const del = card.querySelector('[data-m=del]');
+    if (del) del.onclick = () => {
+      closeModal();
+      confirmBox(tx('এই হিসাবটা মুছবেন?', 'Delete this record?'), `${ex.person} — ${money(ex.amount)} (${shortDate(ex.date)})`, tx('মুছুন', 'Delete'), () => {
+        const i = state.loans.indexOf(ex);
+        state.loans.splice(i, 1); saveState(); render();
+        toast('🗑️ ' + tx('মুছে ফেলা হয়েছে', 'Deleted'), { label: tx('ফেরত আনুন', 'Undo'), fn: () => { state.loans.splice(i, 0, ex); saveState(); render(); } });
+      });
+    };
+    card.querySelector('[data-m=ok]').onclick = () => {
+      const person = card.querySelector('#lf-person').value.trim();
+      const amount = round2(Number(card.querySelector('#lf-amt').value));
+      const date = card.querySelector('#lf-date').value;
+      const note = card.querySelector('#lf-note').value.trim();
+      if (!person) { toast(tx('নাম লিখুন', 'Please enter a name')); return; }
+      if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
+      if (!date) { toast(tx('তারিখ দিন', 'Pick a date')); return; }
+      if (ex) {
+        Object.assign(ex, { type, person, amount, date, note });
+        if (sc) { ex.settled = sc.checked; ex.settledDate = sc.checked ? (card.querySelector('#lf-sdate').value || today()) : null; }
+      } else {
+        loanList().push({ id: uid(), ts: Date.now(), type, person, amount, date, note, settled: false, settledDate: null });
+        loanStatus = loanStatus === 'settled' ? 'pending' : loanStatus;
+      }
+      saveState(); closeModal(); vibrate(25); render();
+      toast('✓ ' + (ex ? tx('আপডেট হয়েছে', 'Updated') : `${money(amount)} — ${person} ${tx('লেখা হয়েছে', 'saved')}`));
+    };
+  });
+}
+
+function exportLoansCSV() {
+  const rows = [['Date', 'Type', 'Person', 'Amount (INR)', 'Note', 'Status', 'Settled on']];
+  [...loanList()].sort((a, b) => a.date.localeCompare(b.date)).forEach(x => rows.push([
+    x.date, x.type === 'took' ? 'Borrowed' : 'Lent', x.person, x.amount, x.note || '',
+    x.settled ? (x.type === 'took' ? 'Repaid' : 'Got back') : 'Pending', x.settledDate || '']));
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  download(`expense-diary-loans-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
+  toast('✓ ' + tx('CSV ডাউনলোড হয়েছে', 'CSV downloaded'));
 }
 
 /* ================= ADD / EDIT FLOW ================= */
@@ -768,12 +940,18 @@ function importBackup(file) {
         }
       });
       (d.customCats || []).forEach(c => { if (!state.customCats.some(x => x.id === c.id)) state.customCats.push(c); });
+      const lids = new Set(loanList().map(x => x.id));
+      (d.loans || []).forEach(x => {
+        if (x && x.id && !lids.has(x.id) && typeof x.amount === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.type === 'took' || x.type === 'gave')) {
+          loanList().push(x); lids.add(x.id); added++;
+        }
+      });
       Object.entries(d.customItems || {}).forEach(([cid, arr]) => {
         const cur = (state.customItems[cid] ||= []);
         arr.forEach(it => { if (!cur.some(x => x.id === it.id)) cur.push(it); });
       });
       saveState(); render();
-      toast(`✓ ${added} ${tx('টি খরচ ফেরত আনা হয়েছে', 'expenses restored')}`);
+      toast(`✓ ${added} ${tx('টি হিসাব ফেরত আনা হয়েছে', 'records restored')}`);
     } catch (e) {
       toast(tx('এই ফাইলটা সঠিক ব্যাকআপ নয়', 'This is not a valid backup file'));
     }
@@ -789,7 +967,6 @@ document.addEventListener('click', e => {
 
   if (t.classList.contains('nav-btn')) return showView(d.view);
   if (t.id === 'fab') return openAdd();
-  if (t.id === 'btn-settings') return showView(currentView === 'settings' ? 'daily' : 'settings');
   if (t.id === 'sheet-close') return closeSheet();
   if (t.id === 'sheet-back') return sheetBack();
 
@@ -807,6 +984,10 @@ document.addEventListener('click', e => {
     return confirmBox(tx('ক্যাটাগরি মুছবেন?', 'Delete category?'), `${c.icon} ${tx(c.bn, c.en)} — ${tx('আগের খরচগুলো থেকে যাবে, শুধু তালিকা থেকে সরে যাবে।', 'Past expenses stay, it is only removed from the list.')}`,
       tx('মুছুন', 'Delete'), () => { state.customCats = state.customCats.filter(x => x.id !== d.delCat); delete state.customItems[d.delCat]; saveState(); render(); });
   }
+  if (d.loanTick) return toggleLoan(d.loanTick);
+  if (d.loanEdit) return loanForm(d.loanEdit);
+  if (d.lfilter) { loanFilter = d.lfilter; return render(); }
+  if (d.lstatus) { loanStatus = d.lstatus; return render(); }
   if (d.delEntry) return deleteEntry(d.delEntry);
   if (d.delDay) return deleteDay(d.delDay);
   if (d.delItem) {
@@ -846,6 +1027,8 @@ document.addEventListener('click', e => {
     case 'new-item': return newItem();
     case 'export': return exportBackup();
     case 'csv': return exportCSV();
+    case 'loans-csv': return exportLoansCSV();
+    case 'add-loan': return loanForm();
     case 'import': return $('#import-file').click();
     case 'install':
       if (deferredInstall) {
@@ -856,7 +1039,7 @@ document.addEventListener('click', e => {
     case 'hide-install': state.hideInstall = true; saveState(); return render();
     case 'wipe':
       return confirmBox(tx('সব হিসাব মুছে ফেলবেন?', 'Delete everything?'),
-        tx('সব খরচ ও নিজের যোগ করা জিনিস চিরতরে মুছে যাবে। আগে ব্যাকআপ নিয়ে রাখুন!', 'All expenses and custom items will be permanently deleted. Take a backup first!'),
+        tx('সব খরচ, ধার-দেনা ও নিজের যোগ করা জিনিস চিরতরে মুছে যাবে। আগে ব্যাকআপ নিয়ে রাখুন!', 'All expenses, loans and custom items will be permanently deleted. Take a backup first!'),
         tx('হ্যাঁ, সব মুছুন', 'Yes, delete all'), () => {
           const lg = state.settings.lang; state = defaultState(); state.settings.lang = lg; saveState(); render();
           toast(tx('সব মুছে ফেলা হয়েছে', 'All data deleted'));
