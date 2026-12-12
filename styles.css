@@ -557,3 +557,56 @@ html.locked .lock, .lock.show { display: flex; align-items: center; justify-cont
 .rp-loans .get { background: #e6fbf3; color: #087f5b; }
 .rp-loans b { font-family: var(--num); font-size: 14px; }
 .rp-foot { margin-top: 18px; text-align: center; font-size: 9.5px; color: #8a83a6; }
+.exit-ic { font-size: 46px; text-align: center; }
+.lock-pad .bio-btn { background: rgba(255,255,255,.32); display: grid; place-items: center; animation: bioPulse 2s ease-in-out infinite; }
+@keyframes bioPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,.45); } 50% { box-shadow: 0 0 0 10px rgba(255,255,255,0); } }
+.set-btn:disabled { opacity: .5; }
+.explain { background: var(--bg); border-radius: 14px; padding: 10px 12px; font-size: 13px; line-height: 1.5; margin-bottom: 6px; }
+.explain div + div { margin-top: 4px; }
+/* ---------- income ---------- */
+.kind-seg { margin-bottom: 14px; background: var(--card); box-shadow: var(--shadow); }
+.kind-seg button { font-size: 15px; padding: 12px 6px; }
+.kind-seg button.on { background: var(--grad); color: #fff; }
+.kind-seg button.on.inc { background: linear-gradient(135deg, #12b886, #38d39f); }
+.sheet.income-mode .steps i.on { background: linear-gradient(90deg, #12b886, #38d39f); }
+.inc-amt { color: #0ca678 !important; }
+.inc-txt { color: #0ca678; font-weight: 600; }
+.inc-row { background: rgba(18, 184, 134, .06); }
+.bal-card { padding: 14px 16px; }
+.bal-row { display: flex; align-items: center; gap: 8px; }
+.bal { flex: 1; border-radius: 16px; padding: 10px 12px; background: var(--bg); transition: all .3s; }
+.bal span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+.bal b { font-family: var(--num); font-size: 18px; font-weight: 700; }
+.bal.big-green { background: linear-gradient(135deg, #12b886, #38d39f); color: #fff; box-shadow: 0 8px 20px rgba(18,184,134,.35); }
+.bal.big-red { background: linear-gradient(135deg, #f03e3e, #ff6b6b); color: #fff; box-shadow: 0 8px 20px rgba(240,62,62,.35); }
+.bal.big-green span, .bal.big-red span { color: rgba(255,255,255,.9); }
+.bal.big-green b, .bal.big-red b { font-size: 21px; }
+.bal-vs { font-size: 11px; font-weight: 700; color: var(--muted); }
+.bal-bar { height: 8px; border-radius: 6px; background: rgba(18,184,134,.25); margin: 12px 0 8px; overflow: hidden; }
+.bal-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #ff9a44, #f03e3e); transform-origin: left; animation: growX .9s cubic-bezier(.2,.8,.2,1) both; }
+.bal-card.ok .bal-bar i { background: linear-gradient(90deg, #ffb36b, #ff7a6b); }
+.bal-res { font-size: 13.5px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.bal-res b { font-family: var(--num); font-size: 16px; }
+.bal-res .green { color: #0ca678; }
+.bal-res .red { color: #e03131; }
+.bal-pc { font-size: 12px; color: var(--muted); }
+.inc-btn { background: linear-gradient(135deg, #12b886, #38d39f); }
+.rp-bal { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0 2px; }
+.rp-bal div { border: 1px solid #e4defa; border-radius: 10px; padding: 8px 10px; }
+.rp-bal span { display: block; font-size: 10px; color: #6b6488; }
+.rp-bal b { font-family: var(--num); font-size: 16px; }
+.rp .g { color: #0a8f63 !important; }
+.rp-bal b.rd { color: #e03131; }
+/* ---------- language menu & Hindi ---------- */
+body.lang-hi .nm .en { font-size: 0.78em; opacity: 0.7; font-weight: 500; }
+.lang-card { padding: 6px 10px; }
+.modal-card .lang-card { padding: 0; margin-top: 8px; }
+.lang-opt { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 6px; text-align: left; border-radius: 14px; }
+.lang-opt + .lang-opt { border-top: 1px solid var(--line); }
+.lang-opt.on { background: linear-gradient(90deg, rgba(106,76,255,.10), rgba(255,92,154,.08)); }
+.lang-radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c9c2dd; flex-shrink: 0; }
+.lang-opt.on .lang-radio { border: 6px solid var(--primary); }
+.lang-txt { flex: 1; }
+.lang-txt b { display: block; font-size: 16px; }
+.lang-txt small { color: var(--muted); font-size: 12px; }
+.lang-check { color: var(--primary); font-weight: 800; }

@@ -7,7 +7,7 @@ const LS_KEY = 'khoroch_khata_v1';
 
 /* ================= STATE ================= */
 function defaultState() {
-  return { expenses: [], loans: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
+  return { expenses: [], incomes: [], loans: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
 }
 function loadState() {
   try {
@@ -28,10 +28,26 @@ function saveState() {
 /* ================= HELPERS ================= */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lang = () => state.settings.lang;
-// interface text is English unless "শুধু বাংলা" is chosen
-const tx = (bn, en) => (lang() === 'bn' ? bn : en);
+// interface text: Bangla, Hindi (from hi.js) or English ("English + বাংলা" uses English)
+const tx = (bn, en) => {
+  const l = lang();
+  if (l === 'bn') return bn;
+  if (l === 'hi') return (typeof HI_UI !== 'undefined' && (HI_UI[en] ?? HI_NAMES[en])) || en;
+  return en;
+};
+const LANGS = [
+  { id: 'en', label: 'English', sub: 'English' },
+  { id: 'bn', label: 'বাংলা', sub: 'Bangla' },
+  { id: 'both', label: 'English + বাংলা', sub: 'English, with Bangla names below' },
+  { id: 'hi', label: 'हिन्दी', sub: 'Hindi' },
+];
 /** bilingual name: shows bn / en / both according to body class */
 function nm(bn, en, cls = '') {
+  if (lang() === 'hi') {
+    const hi = typeof HI_NAMES !== 'undefined' && HI_NAMES[en];
+    if (!hi || hi === en) return `<span class="nm ${cls}"><span>${esc(en || bn)}</span></span>`;
+    return `<span class="nm ${cls}"><span class="hi">${esc(hi)}</span><span class="en">${esc(en)}</span></span>`;
+  }
   if (!en || bn === en) return `<span class="nm ${cls}"><span>${esc(bn || en)}</span></span>`;
   return `<span class="nm ${cls}"><span class="bn">${esc(bn)}</span><span class="en">${esc(en)}</span></span>`;
 }
@@ -43,7 +59,7 @@ const ds = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
 const today = () => ds(new Date());
 const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
-const loc = () => (lang() === 'bn' ? 'bn-IN-u-nu-latn' : 'en-IN');
+const loc = () => ({ bn: 'bn-IN-u-nu-latn', hi: 'hi-IN-u-nu-latn' }[lang()] || 'en-IN');
 const fmtDate = (s, opts) => new Intl.DateTimeFormat(loc(), opts).format(pd(s));
 const monthLabel = mk => new Intl.DateTimeFormat(loc(), { month: 'long', year: 'numeric' }).format(pd(mk + '-01'));
 const shiftMonth = (mk, n) => { const d = pd(mk + '-01'); d.setMonth(d.getMonth() + n); return ds(d).slice(0, 7); };
@@ -75,6 +91,26 @@ const PAYMODES = [
 const NO_PAY = { id: 'none', bn: 'লেখা নেই', en: 'Not set', e: '❔' };
 const payInfo = id => PAYMODES.find(p => p.id === id) || NO_PAY;
 const PAY_COLORS = { cash: '#20c997', upi: '#6a4cff', card: '#ff5c9a', bank: '#4facfe', wallet: '#f7971e', other: '#8e9eab', none: '#c9c2dd' };
+
+/* ================= INCOME SOURCES ================= */
+const INCOME_SOURCES = [
+  { id: 'salary', bn: 'মাইনে / বেতন', en: 'Salary', e: '💼' },
+  { id: 'business', bn: 'ব্যবসা', en: 'Business', e: '🏪' },
+  { id: 'freelance', bn: 'ফ্রিল্যান্স / পার্ট-টাইম', en: 'Freelance / Part-time', e: '💻' },
+  { id: 'tuition', bn: 'টিউশন পড়ানো', en: 'Tuition (teaching)', e: '👩‍🏫' },
+  { id: 'rent', bn: 'ভাড়া পেয়েছি', en: 'Rent received', e: '🏠' },
+  { id: 'interest', bn: 'সুদ / লভ্যাংশ', en: 'Interest / Dividend', e: '📈' },
+  { id: 'pension', bn: 'পেনশন', en: 'Pension', e: '👴' },
+  { id: 'bonus', bn: 'বোনাস', en: 'Bonus', e: '🎉' },
+  { id: 'gift', bn: 'উপহার পেয়েছি', en: 'Gift received', e: '🎁' },
+  { id: 'refund', bn: 'রিফান্ড / ক্যাশব্যাক', en: 'Refund / Cashback', e: '🔄' },
+  { id: 'sold', bn: 'জিনিস বিক্রি', en: 'Sold something', e: '🏷️' },
+  { id: 'other', bn: 'অন্য আয়', en: 'Other income', e: '💰' },
+];
+const INCOME_CAT = { id: 'income', bn: 'আয়', en: 'Income', icon: '💰', color: ['#12b886', '#38d39f'] };
+const getSrc = id => INCOME_SOURCES.find(x => x.id === id) || INCOME_SOURCES[INCOME_SOURCES.length - 1];
+const incList = () => state.incomes || (state.incomes = []);
+const incByMonth = mk => incList().filter(x => x.date.startsWith(mk));
 
 /* ================= CATEGORIES ================= */
 function allCats() { return [...CATEGORIES, ...state.customCats]; }
@@ -113,8 +149,8 @@ function render() {
   document.body.className = 'lang-' + lang();
   $$('.nav-label').forEach(el => { el.textContent = tx(el.dataset.bn, el.dataset.en); });
   $('.brand-title').textContent = 'Expense Diary';
-  $('.brand-sub').textContent = lang() === 'bn' ? 'প্রতিদিনের খরচের হিসাব' : 'Daily spending tracker';
-  document.documentElement.lang = lang() === 'bn' ? 'bn' : 'en';
+  $('.brand-sub').textContent = tx('প্রতিদিনের খরচের হিসাব', 'Daily spending tracker');
+  document.documentElement.lang = { bn: 'bn', hi: 'hi' }[lang()] || 'en';
   if (currentView === 'daily') renderDaily();
   else if (currentView === 'monthly') renderMonthly();
   else if (currentView === 'loans') renderLoans();
@@ -182,13 +218,17 @@ function renderDaily() {
   }
 
   // day list for viewMonth
-  const days = groupByDate(byMonth(viewMonth));
+  const incM = incByMonth(viewMonth);
+  const dayMap = new Map(groupByDate(byMonth(viewMonth)).map(d => [d.date, d]));
+  incM.forEach(x => { if (!dayMap.has(x.date)) dayMap.set(x.date, { date: x.date, items: [], total: 0 }); });
+  const days = [...dayMap.values()].sort((a, b) => b.date.localeCompare(a.date));
+  days.forEach(d => { d.inc = incM.filter(x => x.date === d.date).sort((a, b) => b.ts - a.ts); });
   const monthTotal = sum(byMonth(viewMonth));
   let list;
   if (!days.length) {
     list = `<div class="empty"><div class="big">🪙</div>
-      <h3>${L('এই মাসে কোনো খরচ লেখা নেই', 'No expenses this month')}</h3>
-      <p>${L('নিচের + বোতাম চেপে খরচ লিখুন', 'Tap the + button to add one')}</p>
+      <h3>${L('এই মাসে কোনো হিসাব লেখা নেই', 'Nothing recorded this month')}</h3>
+      <p>${L('নিচের + বোতাম চেপে খরচ বা আয় লিখুন', 'Tap the + button to add an expense or income')}</p>
       ${viewMonth === cm ? `<button class="btn-primary" data-act="add">＋ ${L('খরচ লিখুন', 'Add expense')}</button>` : ''}</div>`;
   } else {
     list = days.map((day, di) => {
@@ -199,14 +239,14 @@ function renderDaily() {
           <div class="day-date">
             <div class="dnum"><b>${pd(day.date).getDate()}</b><span>${esc(fmtDate(day.date, { month: 'short' }))}</span></div>
             <div><div class="dname">${esc(fmtDate(day.date, { weekday: 'long' }))}${rel ? `<span class="badge-today">${esc(rel)}</span>` : ''}</div>
-              <div class="dsub">${day.items.length} ${L('টি খরচ', day.items.length > 1 ? 'items' : 'item')}</div></div>
+              <div class="dsub">${day.items.length ? `${day.items.length} ${L('টি খরচ', day.items.length > 1 ? 'expenses' : 'expense')}` : ''}${day.items.length && day.inc.length ? ' · ' : ''}${day.inc.length ? `<span class="inc-txt">+${money(sum(day.inc))} ${L('আয়', 'income')}</span>` : ''}</div></div>
           </div>
           <div class="day-right">
-            <div class="day-total"><div class="l">${L('সেদিনের মোট', 'Day total')}</div><div class="v">${money(day.total)}</div></div>
+            <div class="day-total"><div class="l">${L('সেদিনের খরচ', 'Day spent')}</div><div class="v">${money(day.total)}</div></div>
             <button class="ddel" data-del-day="${day.date}" aria-label="${L('এই দিনের সব মুছুন', 'Delete this day')}">${TRASH}</button>
           </div>
         </div>
-        <div class="entries">${day.items.map(entryHTML).join('')}</div>
+        <div class="entries">${day.inc.map(incomeRowHTML).join('')}${day.items.map(entryHTML).join('')}</div>
       </div>`;
     }).join('');
   }
@@ -226,6 +266,7 @@ function renderDaily() {
       ${weekHTML}
     </div>
     ${monthNavHTML(monthTotal)}
+    ${balanceCardHTML(viewMonth)}
     ${list}`;
 
   countUp($('#hero-amt'), tSum);
@@ -236,6 +277,39 @@ function renderDaily() {
     if (el) { el.classList.add('flash'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     flashId = null;
   }
+}
+
+function incomeRowHTML(x) {
+  return `<div class="entry-wrap inc-row"><button class="entry" data-edit-income="${esc(x.id)}">
+    <div class="ebub" style="background:${grad(INCOME_CAT)}">${esc(x.e || '💰')}</div>
+    <div class="einfo"><div class="ename">${nm(x.bn, x.en, 'inline')}</div>
+      <div class="ecat">💰 ${L('আয়', 'Income')}${x.pay ? ` · ${payInfo(x.pay).e} ${esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en))}` : ''}</div>
+      ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}</div>
+    <div class="eamt inc-amt">+${money(x.amount)}</div>
+  </button><button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button></div>`;
+}
+
+/** Income vs expense for a month. The bigger amount is coloured:
+ *  red when spending is more than income, green when income is more (= saved). */
+function balanceCardHTML(mk) {
+  const inc = sum(incByMonth(mk)), exp = sum(byMonth(mk));
+  if (!inc && !exp) return '';
+  const saved = round2(inc - exp), over = exp > inc, even = inc === exp;
+  const incCls = !over && !even ? 'big-green' : '', expCls = over ? 'big-red' : '';
+  const pct = inc ? Math.min(100, Math.round((exp / inc) * 100)) : 100;
+  return `<div class="card bal-card ${over ? 'over' : 'ok'}">
+    <div class="bal-row">
+      <div class="bal ${incCls}"><span>💰 ${L('আয়', 'Income')}</span><b>${money(inc)}</b></div>
+      <div class="bal-vs">vs</div>
+      <div class="bal ${expCls}"><span>💸 ${L('খরচ', 'Expense')}</span><b>${money(exp)}</b></div>
+    </div>
+    <div class="bal-bar"><i style="width:${pct}%"></i></div>
+    <div class="bal-res">${!inc
+      ? `${L('এই মাসের আয় লিখলে কত বাঁচল দেখাবে', 'Add your income to see how much you saved')} <button class="btn-sm inc-btn" data-act="add-income">＋ ${L('আয় লিখুন', 'Add income')}</button>`
+      : over ? `⚠️ ${L('আয়ের চেয়ে বেশি খরচ', 'Spent more than earned')}: <b class="red">${money(-saved)}</b>`
+      : even ? `${L('আয় আর খরচ সমান', 'Income and expense are equal')}`
+      : `✅ ${L('এই মাসে সঞ্চয়', 'Saved this month')}: <b class="green">${money(saved)}</b> <span class="bal-pc">(${100 - pct}% ${L('আয়ের', 'of income')})</span>`}</div>
+  </div>`;
 }
 
 function entryHTML(x) {
@@ -323,7 +397,8 @@ function renderMonthly() {
 
   $('#view-monthly').innerHTML = `
     ${monthNavHTML(total)}
-    ${list.length ? `<button class="report-btn" data-act="report">📄 ${L('এই মাসের PDF রিপোর্ট', 'PDF report for this month')}<small>${L('ডাউনলোড বা প্রিন্ট', 'Save or print')}</small></button>` : ''}
+    ${balanceCardHTML(mk)}
+    ${list.length || incByMonth(mk).length ? `<button class="report-btn" data-act="report">📄 ${L('এই মাসের PDF রিপোর্ট', 'PDF report for this month')}<small>${L('ডাউনলোড বা প্রিন্ট', 'Save or print')}</small></button>` : ''}
     <div class="card">
       <div style="font-size:13px;color:var(--muted)">${L('এই মাসের মোট খরচ', 'Total this month')}</div>
       <div class="sum-big" id="m-total">${money(total)}</div>
@@ -345,6 +420,7 @@ function renderMonthly() {
       ${catRows}
       <div class="hint">👆 ${L('ক্যাটাগরিতে চাপ দিলে ভেতরের জিনিসের হিসাব দেখাবে', 'Tap a category to see item details')}</div>
     </div>
+    ${incomeSourcesHTML(mk)}
     <div class="card">
       <h4>💳 ${L('কীভাবে খরচ হল', 'Paid by')}</h4>
       ${payBreakdown(list).map(({ p, v, pct }) => `<div class="catrow" style="cursor:default">
@@ -368,6 +444,21 @@ function renderMonthly() {
   }));
 }
 
+function incomeBreakdown(mk) {
+  const list = incByMonth(mk), total = sum(list), m = new Map();
+  list.forEach(x => { const k = x.src + '|' + x.bn; const g = m.get(k) || { x, v: 0 }; g.v += x.amount; m.set(k, g); });
+  return [...m.values()].sort((a, b) => b.v - a.v).map(g => ({ x: g.x, v: round2(g.v), pct: total ? Math.round((g.v / total) * 100) : 0 }));
+}
+function incomeSourcesHTML(mk) {
+  const rows = incomeBreakdown(mk);
+  if (!rows.length) return '';
+  return `<div class="card"><h4>💰 ${L('কোথা থেকে আয়', 'Income sources')}</h4>
+    ${rows.map(({ x, v, pct }) => `<div class="catrow" style="cursor:default">
+      <div class="catrow-top"><div class="ebub" style="background:${grad(INCOME_CAT)}">${esc(x.e)}</div>
+        <div class="nmwrap">${nm(x.bn, x.en)}</div><span class="pct">${pct}%</span><span class="amt inc-amt">+${money(v)}</span></div>
+      <div class="pbar"><i style="width:${pct}%;background:${grad(INCOME_CAT)}"></i></div></div>`).join('')}</div>`;
+}
+
 function payBreakdown(list) {
   const total = sum(list), m = new Map();
   list.forEach(x => { const k = x.pay || 'none'; m.set(k, (m.get(k) || 0) + x.amount); });
@@ -379,7 +470,9 @@ function payBreakdown(list) {
 function printReport() {
   const mk = viewMonth;
   const list = byMonth(mk).sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts);
-  if (!list.length) { toast(tx('এই মাসে কোনো খরচ নেই', 'No expenses this month')); return; }
+  const incs = incByMonth(mk).sort((a, b) => a.date.localeCompare(b.date));
+  if (!list.length && !incs.length) { toast(tx('এই মাসে কোনো হিসাব নেই', 'Nothing recorded this month')); return; }
+  const incTotal = sum(incs);
   const total = sum(list), prev = sum(byMonth(shiftMonth(mk, -1)));
   const dim = daysInMonth(mk), isCur = mk === today().slice(0, 7);
   const elapsed = isCur ? pd(today()).getDate() : dim;
@@ -410,10 +503,20 @@ function printReport() {
         ${change !== null ? `<em>${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% ${L('আগের মাসের তুলনায়', 'vs last month')} (${money(prev)})</em>` : ''}</div>
       <div class="rp-stat"><span>${L('দৈনিক গড়', 'Daily average')}</span><b>${money(total / Math.max(1, elapsed))}</b></div>
       <div class="rp-stat"><span>${L('খরচের দিন', 'Days with spending')}</span><b>${days.length} / ${elapsed}</b></div>
-      <div class="rp-stat"><span>${L('সবচেয়ে বেশি', 'Highest day')}</span><b>${money(maxDay.total)}</b><em>${esc(longDate(maxDay.date))}</em></div>
+      <div class="rp-stat"><span>${L('সবচেয়ে বেশি', 'Highest day')}</span><b>${maxDay ? money(maxDay.total) : '—'}</b><em>${maxDay ? esc(longDate(maxDay.date)) : ''}</em></div>
     </div>
+    ${incTotal ? `<div class="rp-bal ${total > incTotal ? 'over' : 'ok'}">
+      <div><span>💰 ${L('আয়', 'Income')}</span><b class="${total <= incTotal && total !== incTotal ? 'g' : ''}">${money(incTotal)}</b></div>
+      <div><span>💸 ${L('খরচ', 'Expense')}</span><b class="${total > incTotal ? 'rd' : ''}">${money(total)}</b></div>
+      <div><span>${total > incTotal ? '⚠️ ' + L('বেশি খরচ', 'Overspent') : '✅ ' + L('সঞ্চয়', 'Saved')}</span><b class="${total > incTotal ? 'rd' : 'g'}">${money(Math.abs(incTotal - total))}</b></div>
+    </div>
+    <h2>${L('আয়', 'Income')}</h2>
+    <table><thead><tr><th>${L('তারিখ', 'Date')}</th><th>${L('কোথা থেকে', 'Source')}</th><th>${L('কীভাবে পেলেন', 'Received in')}</th><th class="r">${L('টাকা', 'Amount')}</th></tr></thead><tbody>
+      ${incs.map(x => `<tr><td class="nw">${esc(longDate(x.date))}</td><td>${esc(x.e)} ${esc(tx(x.bn, x.en))}${x.note ? ` <i class="small">(${esc(x.note)})</i>` : ''}</td>
+        <td>${x.pay ? esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en)) : ''}</td><td class="r b g">+${money(x.amount)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="3">${L('মোট আয়', 'Total income')}</td><td class="r">${money(incTotal)}</td></tr></tfoot></table>` : ''}
 
-    <h2>${L('ক্যাটাগরি অনুযায়ী', 'By category')}</h2>
+    ${list.length ? `<h2>${L('ক্যাটাগরি অনুযায়ী', 'By category')}</h2>
     <table><thead><tr><th>${L('ক্যাটাগরি', 'Category')}</th><th>${L('কী কী', 'Items')}</th><th class="r">${L('টাকা', 'Amount')}</th><th class="r">%</th></tr></thead><tbody>
       ${cats.map(g => `<tr><td class="nw"><span class="rp-dot" style="background:${g.c.color[0]}"></span>${esc(g.c.icon)} ${esc(tx(g.c.bn, g.c.en))}</td>
         <td class="small">${[...g.items.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${money(v)}`).join(', ')}</td>
@@ -428,7 +531,7 @@ function printReport() {
       ${days.map(d => `<tr><td class="nw">${esc(longDate(d.date))}</td>
         <td class="small">${d.items.slice().reverse().map(x => `${esc(x.e || '')} ${esc(tx(x.bn, x.en))} <b>${money(x.amount)}</b>${x.note ? ` <i>(${esc(x.note)})</i>` : ''}`).join(' · ')}</td>
         <td class="r b">${money(d.total)}</td></tr>`).join('')}
-    </tbody><tfoot><tr><td colspan="2">${L('মাসের মোট', 'Month total')}</td><td class="r">${money(total)}</td></tr></tfoot></table>
+    </tbody><tfoot><tr><td colspan="2">${L('মাসের মোট', 'Month total')}</td><td class="r">${money(total)}</td></tr></tfoot></table>` : ''}
 
     ${pend.length ? `<h2>${L('বাকি ধার-দেনা', 'Pending loans')}</h2>
     <div class="rp-loans"><div class="owe">${L('আমাকে শোধ করতে হবে', 'I have to pay')}: <b>${money(sumLeft(owe))}</b></div>
@@ -451,6 +554,18 @@ function printReport() {
 }
 
 /* ================= SETTINGS VIEW ================= */
+function langListHTML() {
+  return LANGS.map(l => `<button class="lang-opt ${lang() === l.id ? 'on' : ''}" data-lang="${l.id}">
+    <span class="lang-radio"></span><span class="lang-txt"><b>${esc(l.label)}</b><small>${esc(l.sub)}</small></span>
+    ${lang() === l.id ? '<span class="lang-check">✓</span>' : ''}</button>`).join('');
+}
+function langMenu() {
+  modal(`<h3>🌐 ${L('ভাষা বেছে নিন', 'Choose language')}</h3><div class="lang-card">${langListHTML()}</div>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বন্ধ করুন', 'Close')}</button></div>`, card => {
+    card.querySelector('[data-m=cancel]').onclick = () => closeModal();
+  });
+}
+
 function renderSettings() {
   const lg = lang();
   const customItemsFlat = [];
@@ -460,11 +575,7 @@ function renderSettings() {
 
   $('#view-settings').innerHTML = `
     <div class="set-title">🌐 ${L('ভাষা', 'Language')}</div>
-    <div class="card"><div class="seg">
-      <button data-lang="both" class="${lg === 'both' ? 'on' : ''}">English + বাংলা</button>
-      <button data-lang="bn" class="${lg === 'bn' ? 'on' : ''}">বাংলা</button>
-      <button data-lang="en" class="${lg === 'en' ? 'on' : ''}">English</button>
-    </div></div>
+    <div class="card lang-card">${langListHTML()}</div>
 
     ${!isStandalone ? `<div class="set-title">📲 ${L('অ্যাপ ইনস্টল', 'Install app')}</div>
     <div class="card">
@@ -477,18 +588,30 @@ function renderSettings() {
     <div class="card">
       ${state.settings.pin ? `
         <button class="set-btn" data-act="pin-change"><span class="ic">🔁</span><span>${L('PIN বদলান', 'Change PIN')}<small>${L('PIN লক চালু আছে', 'PIN lock is on')} ✓</small></span></button>
+        ${state.settings.bio
+          ? `<button class="set-btn" data-act="bio-off"><span class="ic">👆</span><span>${L('ফিঙ্গারপ্রিন্ট দিয়ে খোলা বন্ধ করুন', 'Turn off fingerprint unlock')}<small>${L('ফিঙ্গারপ্রিন্ট চালু আছে', 'Fingerprint unlock is on')} ✓</small></span></button>`
+          : `<button class="set-btn" data-act="bio-on" ${bioAvailable ? '' : 'disabled'}><span class="ic">👆</span><span>${L('ফিঙ্গারপ্রিন্ট দিয়েও খুলুন', 'Also unlock with fingerprint')}<small>${bioAvailable ? L('ফোনের ফিঙ্গারপ্রিন্ট বা ফেস লক দিয়ে খুলবে', "Uses your phone's fingerprint or face unlock") : L('এই ফোন/ব্রাউজারে পাওয়া যাচ্ছে না', 'Not available on this phone or browser')}</small></span></button>`}
         <button class="set-btn" data-act="pin-remove"><span class="ic">🔓</span><span>${L('PIN লক বন্ধ করুন', 'Turn off PIN lock')}</span></button>` : `
         <button class="set-btn" data-act="pin-set"><span class="ic">🔒</span><span>${L('PIN লক চালু করুন', 'Set a PIN lock')}<small>${L('অ্যাপ খুলতে ৪ সংখ্যার PIN লাগবে', 'Ask for a 4-digit PIN to open the app')}</small></span></button>`}
       <p class="tip">💡 ${L('অ্যাপ ৩০ সেকেন্ডের বেশি বন্ধ থাকলে আবার PIN চাইবে। PIN ভুলে গেলে সব হিসাব মুছে নতুন করে শুরু করতে হবে, তাই নিয়মিত ব্যাকআপ রাখুন।', 'The app asks again after 30 seconds in the background. If you forget the PIN, all data has to be reset, so keep a backup.')}</p>
     </div>
 
-    <div class="set-title">💾 ${L('ব্যাকআপ', 'Backup')}</div>
+    <div class="set-title">💾 ${L('ব্যাকআপ ও রিস্টোর', 'Backup & Restore')}</div>
     <div class="card">
-      <button class="set-btn" data-act="export"><span class="ic">⬇️</span><span>${L('ব্যাকআপ ফাইল ডাউনলোড', 'Download backup file')}
-        <small>${state.lastBackup ? L('শেষ ব্যাকআপ: ', 'Last backup: ') + esc(new Date(state.lastBackup).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })) : L('এখনও ব্যাকআপ নেওয়া হয়নি', 'No backup yet')}</small></span></button>
-      <button class="set-btn" data-act="import"><span class="ic">⬆️</span><span>${L('ব্যাকআপ থেকে ফেরত আনুন', 'Restore from backup')}<small>${L('আগের ব্যাকআপ ফাইল বেছে নিন', 'Choose a backup file')}</small></span></button>
-      <button class="set-btn" data-act="csv"><span class="ic">📊</span><span>${L('Excel (CSV) ফাইল ডাউনলোড', 'Download Excel (CSV)')}<small>${L('সব খরচের তালিকা', 'All expenses as a sheet')}</small></span></button>
-      <button class="set-btn" data-act="loans-csv"><span class="ic">🤝</span><span>${L('ধার-দেনার Excel (CSV)', 'Download loans (CSV)')}<small>${L('কার থেকে নিলেন, কাকে দিলেন', 'Money borrowed and lent')}</small></span></button>
+      <div class="explain">
+        <div><b>⬇️ ${L('ব্যাকআপ', 'Backup')}</b> = ${L('আপনার সব হিসাব (খরচ, আয়, ধার-দেনা) একটা ফাইলে ফোনে সেভ করা।', 'save all your records (expenses, income, loans) into one file on your phone.')}</div>
+        <div><b>⬆️ ${L('রিস্টোর', 'Restore')}</b> = ${L('ফোন বদলালে বা অ্যাপ মুছে গেলে সেই ফাইল থেকে সব হিসাব ফেরত আনা।', 'bring everything back from that file, e.g. on a new phone or after reinstalling.')}</div>
+      </div>
+      <button class="set-btn" data-act="export"><span class="ic">⬇️</span><span>${L('ব্যাকআপ ফাইল ফোনে সেভ করুন', 'Save a backup file to this phone')}
+        <small>${L('Downloads ফোল্ডারে সেভ হবে', 'Saved in your Downloads folder')} · ${state.lastBackup ? L('শেষ ব্যাকআপ: ', 'last backup: ') + esc(new Date(state.lastBackup).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })) : L('এখনও নেওয়া হয়নি', 'never taken yet')}</small></span></button>
+      ${canShareFiles() ? `<button class="set-btn" data-act="share-backup"><span class="ic">📤</span><span>${L('ব্যাকআপ WhatsApp / Drive / Email-এ পাঠান', 'Send backup to WhatsApp / Drive / Email')}<small>${L('ফোন হারালেও যাতে একটা কপি থাকে', 'Keeps a copy even if the phone is lost')}</small></span></button>` : ''}
+      <button class="set-btn" data-act="import"><span class="ic">⬆️</span><span>${L('ব্যাকআপ ফাইল থেকে হিসাব ফেরত আনুন', 'Restore records from a backup file')}<small>${L('আগে সেভ করা ফাইলটা বেছে নিন। এখনকার কিছু মুছবে না।', 'Pick the file you saved before. Nothing here gets deleted.')}</small></span></button>
+    </div>
+
+    <div class="set-title">📊 ${L('Excel ফাইল', 'Excel sheets')}</div>
+    <div class="card">
+      <button class="set-btn" data-act="csv"><span class="ic">📊</span><span>${L('খরচ ও আয়ের Excel (CSV)', 'Expenses & income (CSV)')}<small>${L('Excel বা Google Sheets-এ খোলা যাবে', 'Opens in Excel or Google Sheets')}</small></span></button>
+      <button class="set-btn" data-act="loans-csv"><span class="ic">🤝</span><span>${L('ধার-দেনার Excel (CSV)', 'Loans (CSV)')}<small>${L('কার থেকে নিলেন, কাকে দিলেন', 'Money borrowed and lent')}</small></span></button>
     </div>
 
     <div class="set-title">⭐ ${L('আমার যোগ করা', 'My custom entries')}</div>
@@ -732,35 +855,42 @@ function exportLoansCSV() {
 let add = null;
 
 function openAdd() {
-  add = { step: 1, cat: null, item: null, amount: '', date: today(), note: '', pay: state.settings.lastPay || 'cash', editId: null };
+  add = { kind: 'expense', step: 1, cat: null, item: null, amount: '', date: today(), note: '', pay: state.settings.lastPay || 'cash', editId: null };
   openSheet();
 }
 function openEdit(id) {
   const x = state.expenses.find(e => e.id === id);
   if (!x) return;
-  add = { step: 3, cat: x.cat, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', pay: x.pay || null, editId: id };
+  add = { kind: 'expense', step: 3, cat: x.cat, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', pay: x.pay || null, editId: id };
+  openSheet();
+}
+function openAddIncome() {
+  openAdd(); add.kind = 'income'; add.pay = state.settings.lastIncPay || 'bank'; renderStep();
+}
+function openEditIncome(id) {
+  const x = incList().find(e => e.id === id);
+  if (!x) return;
+  add = { kind: 'income', step: 3, cat: x.src, item: { bn: x.bn, en: x.en, e: x.e }, amount: String(x.amount), date: x.date, note: x.note || '', pay: x.pay || null, editId: id };
   openSheet();
 }
 function openSheet() {
   const sh = $('#sheet');
   sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
-  history.pushState({ sheet: 1 }, '');
   renderStep();
 }
-function closeSheet(fromPop) {
+function closeSheet() {
   const sh = $('#sheet');
   if (!sh.classList.contains('open')) return;
   sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
   add = null;
-  if (!fromPop && history.state && history.state.sheet) history.back();
 }
 function goStep(n) { add.step = n; renderStep(); $('#sheet-body').scrollTop = 0; }
 function sheetBack() {
   if (!add) return;
   if (add.step === 1 || (add.editId && add.step === 3)) closeSheet();
-  else goStep(add.step - 1);
+  else goStep(add.kind === 'income' ? 1 : add.step - 1);
 }
 
 function recentItems() {
@@ -773,20 +903,35 @@ function recentItems() {
 }
 
 function renderStep() {
+  const inc = add.kind === 'income';
   const titles = {
-    1: tx('কীসের জন্য খরচ?', 'What did you spend on?'),
+    1: inc ? tx('কোথা থেকে আয় হল?', 'Where did the money come from?') : tx('কীসের জন্য খরচ?', 'What did you spend on?'),
     2: tx('জিনিস বেছে নিন', 'Choose an item'),
-    3: add.editId ? tx('খরচ এডিট করুন', 'Edit expense') : tx('কত টাকা খরচ?', 'How much?'),
+    3: add.editId ? (inc ? tx('আয় এডিট করুন', 'Edit income') : tx('খরচ এডিট করুন', 'Edit expense'))
+      : (inc ? tx('কত টাকা আয় হল?', 'How much did you get?') : tx('কত টাকা খরচ?', 'How much?')),
   };
+  $('#sheet').classList.toggle('income-mode', inc);
   $('#sheet-title').textContent = titles[add.step];
   $$('.steps i').forEach((el, i) => el.classList.toggle('on', i === add.step - 1));
   const body = $('#sheet-body');
-  if (add.step === 1) body.innerHTML = step1HTML();
+  if (add.step === 1) body.innerHTML = kindSegHTML() + (inc ? incomeStep1HTML() : step1HTML());
   else if (add.step === 2) body.innerHTML = step2HTML();
   else body.innerHTML = step3HTML();
   body.firstElementChild?.classList.add('step-anim');
 }
 
+function kindSegHTML() {
+  if (add.editId) return '';
+  return `<div class="seg kind-seg">
+    <button data-kind="expense" class="${add.kind === 'expense' ? 'on' : ''}">💸 ${L('খরচ', 'Expense')}</button>
+    <button data-kind="income" class="${add.kind === 'income' ? 'on inc' : ''}">💰 ${L('আয়', 'Income')}</button></div>`;
+}
+function incomeStep1HTML() {
+  return `<div>
+    <div class="sec-title">💰 ${L('আয়ের উৎস বেছে নিন', 'Pick where the money came from')}</div>
+    <div class="grid">${INCOME_SOURCES.map((x, i) => `<button class="tile" data-pick-src="${x.id}" style="animation-delay:${i * 20}ms">
+      <div class="ti" style="background:${grad(INCOME_CAT)}">${x.e}</div><div class="tn">${nm(x.bn, x.en)}</div></button>`).join('')}</div></div>`;
+}
 function step1HTML() {
   const rec = recentItems();
   return `<div>
@@ -813,13 +958,14 @@ function step2HTML() {
     <div class="search"><input id="q-cat" type="search" autocomplete="off" placeholder="${esc(tx('এই ক্যাটাগরিতে খুঁজুন…', 'Search in this category…'))}"></div>
     <div class="grid items-grid" id="items-grid">
       <button class="tile add" data-act="new-item"><div class="ti">＋</div><div class="tn">${L('নতুন জিনিস', 'New item')}</div></button>
-      ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" data-s="${esc((it.bn + ' ' + it.en).toLowerCase())}" style="animation-delay:${Math.min(i, 30) * 12}ms">
+      ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" data-s="${esc((it.bn + ' ' + it.en + ' ' + (HI_NAMES[it.en] || '')).toLowerCase())}" style="animation-delay:${Math.min(i, 30) * 12}ms">
         <div class="ti">${esc(it.e)}</div><div class="tn">${nm(it.bn, it.en)}</div></button>`).join('')}
     </div></div>`;
 }
 
 function step3HTML() {
-  const c = getCat(add.cat), it = add.item, t = today(), y = addDays(t, -1);
+  const inc = add.kind === 'income';
+  const c = inc ? INCOME_CAT : getCat(add.cat), it = add.item, t = today(), y = addDays(t, -1);
   return `<div>
     <div class="sel-card" style="background:${grad(c)}">
       <div class="si">${esc(it.e || c.icon)}</div>
@@ -829,7 +975,7 @@ function step3HTML() {
     <div class="amount-box"><div class="l">${L('টাকার পরিমাণ', 'Amount')}</div>
       <div class="amount-display" id="amt-display"></div></div>
     <div class="quick">${[10, 20, 50, 100, 500].map(v => `<button data-plus="${v}">+${v}</button>`).join('')}</div>
-    <div class="sec-title" style="margin-bottom:6px">${L('কীভাবে দিলেন?', 'Paid by')}</div>
+    <div class="sec-title" style="margin-bottom:6px">${inc ? L('কীভাবে পেলেন?', 'Received in') : L('কীভাবে দিলেন?', 'Paid by')}</div>
     <div class="chips pay-chips">${PAYMODES.map(p => `<button class="chip ${add.pay === p.id ? 'on' : ''}" data-pay="${p.id}"><span class="e">${p.e}</span>${esc(tx(p.bn, p.en))}</button>`).join('')}</div>
     <div class="field-row">
       <button class="dchip ${add.date === t ? 'on' : ''}" data-date="${t}">${L('আজ', 'Today')}</button>
@@ -873,6 +1019,7 @@ function saveExpense() {
   if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
   const note = ($('#note-in')?.value || '').trim();
   const date = $('#date-in')?.value || add.date;
+  if (add.kind === 'income') return saveIncome(amount, note, date);
   const rec = { cat: add.cat, bn: add.item.bn, en: add.item.en, e: add.item.e, amount, note, date, pay: add.pay || null };
   if (add.pay) state.settings.lastPay = add.pay;
   let id;
@@ -892,6 +1039,26 @@ function saveExpense() {
   if (currentView !== 'daily') showView('daily'); else render();
 }
 
+function saveIncome(amount, note, date) {
+  const rec = { src: add.cat, bn: add.item.bn, en: add.item.en, e: add.item.e, amount, note, date, pay: add.pay || null };
+  if (add.pay) state.settings.lastIncPay = add.pay;
+  let id;
+  if (add.editId) {
+    const x = incList().find(e => e.id === add.editId);
+    Object.assign(x, rec); id = x.id;
+    toast('✓ ' + tx('আপডেট হয়েছে', 'Updated'));
+  } else {
+    id = uid();
+    incList().push({ id, ts: Date.now(), ...rec });
+    toast(`💰 +${money(amount)} ${tx('আয় লেখা হয়েছে', 'income saved')}`);
+    burst('💰');
+  }
+  saveState(); vibrate(25);
+  flashId = id; viewMonth = date.slice(0, 7);
+  closeSheet();
+  if (currentView !== 'daily') showView('daily'); else render();
+}
+
 /* ================= MODALS ================= */
 function modal(html, onReady) {
   const m = $('#modal');
@@ -899,7 +1066,10 @@ function modal(html, onReady) {
   m.classList.add('open'); m.setAttribute('aria-hidden', 'false');
   onReady && onReady($('#modal-card'));
 }
-function closeModal() { const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); }
+function closeModal(keepExit) {
+  const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true');
+  if (exitAsked) { exitAsked = false; if (!keepExit) pushGuard(); }
+}
 
 function confirmBox(title, text, okText, onOk, danger = true) {
   modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p>
@@ -958,6 +1128,7 @@ function newItem() {
 /* ================= PIN LOCK ================= */
 let pinCtx = null, pinBuf = '', pinFails = 0, pinBlockedUntil = 0, hiddenAt = 0;
 const RELOCK_MS = 30000; // lock again after 30 s in the background
+const FP_ICON = '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11v3a8 8 0 0 1-1.3 4.4"/><path d="M8.6 7.5A5 5 0 0 1 17 11v1.5a12 12 0 0 1-.7 4"/><path d="M7 11a5 5 0 0 1 .4-2"/><path d="M7 14.5V11"/><path d="M9.5 21a10 10 0 0 0 1.4-2.2"/><path d="M14.5 21.5c.5-1 .9-2 1.1-3"/><path d="M4.6 16a12 12 0 0 0 .4-3.5V11a7 7 0 0 1 12.6-4.2"/><path d="M19.5 9.5a7 7 0 0 1 .5 2.5v.5a15 15 0 0 1-.4 3.5"/></svg>';
 
 async function hashPin(pin, salt) {
   const data = new TextEncoder().encode(salt + ':' + pin);
@@ -975,8 +1146,10 @@ function openPinPad(ctx) {
   pinCtx = ctx; pinBuf = '';
   const lk = $('#lock'); lk.classList.add('show'); lk.setAttribute('aria-hidden', 'false');
   $('#lock-reset').hidden = true; $('#lock .lock-inner').hidden = false;
+  const bio = ctx.mode === 'unlock' && state.settings.bio;
   $('#lock-pad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']
-    .map(k => (k ? `<button data-pin="${k}">${k}</button>` : '<span></span>')).join('');
+    .map(k => (k ? `<button data-pin="${k}">${k}</button>`
+      : bio ? `<button class="bio-btn" data-act="bio" aria-label="Fingerprint">${FP_ICON}</button>` : '<span></span>')).join('');
   paintPin(ctx.msg || '', !!ctx.msg);
 }
 function closePinPad() {
@@ -997,7 +1170,7 @@ function pinShake(msg) {
 async function pinPress(k) {
   if (!pinCtx) return;
   if (pinCtx.mode === 'unlock' && Date.now() < pinBlockedUntil) {
-    pinShake(tx(`অনেকবার ভুল হয়েছে। ${Math.ceil((pinBlockedUntil - Date.now()) / 1000)} সেকেন্ড পরে চেষ্টা করুন`, `Too many wrong tries. Wait ${Math.ceil((pinBlockedUntil - Date.now()) / 1000)} seconds`));
+    pinShake(tx('অনেকবার ভুল হয়েছে। একটু পরে চেষ্টা করুন', 'Too many wrong tries. Please wait a moment'));
     return;
   }
   if (k === '⌫') pinBuf = pinBuf.slice(0, -1);
@@ -1011,8 +1184,9 @@ async function pinPress(k) {
 }
 function lockApp() {
   document.documentElement.classList.add('locked');
+  if (state.settings.bio) setTimeout(bioUnlock, 350);
   openPinPad({
-    mode: 'unlock', title: tx('PIN দিয়ে খুলুন', 'Enter your PIN'),
+    mode: 'unlock', title: state.settings.bio ? tx('আঙুল ছোঁয়ান বা PIN দিন', 'Use fingerprint or enter PIN') : tx('PIN দিয়ে খুলুন', 'Enter your PIN'),
     onDone: async pin => {
       if (await checkPin(pin)) {
         pinFails = 0; document.documentElement.classList.remove('locked'); closePinPad(); render();
@@ -1044,6 +1218,51 @@ function verifyPinThen(fn) {
     onDone: async p => { if (await checkPin(p)) fn(); else pinShake(tx('ভুল PIN', 'Wrong PIN')); },
   });
 }
+/* ---- fingerprint / face unlock (phone's own screen lock via WebAuthn) ---- */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = str => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4)), c => c.charCodeAt(0));
+let bioAvailable = false;
+(async () => {
+  try {
+    bioAvailable = !!(window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable &&
+      await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch (e) { bioAvailable = false; }
+  if (currentView === 'settings') render();
+  if (pinCtx && pinCtx.mode === 'unlock') paintPin('');
+})();
+
+async function bioRegister() {
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: 'Expense Diary', id: location.hostname },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'expense-diary', displayName: 'Expense Diary' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+      timeout: 60000, attestation: 'none',
+    } });
+    state.settings.bio = { id: b64u(cred.rawId) }; saveState(); render();
+    toast('👆 ' + tx('ফিঙ্গারপ্রিন্ট দিয়ে খোলা চালু হয়েছে', 'Fingerprint unlock is on'));
+  } catch (e) {
+    toast(tx('ফিঙ্গারপ্রিন্ট চালু করা গেল না', 'Could not turn on fingerprint unlock'));
+  }
+}
+let bioBusy = false;
+async function bioUnlock() {
+  if (bioBusy || !state.settings.bio || !pinCtx || pinCtx.mode !== 'unlock') return;
+  bioBusy = true;
+  try {
+    await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: unb64u(state.settings.bio.id), transports: ['internal'] }],
+      userVerification: 'required', timeout: 60000, rpId: location.hostname,
+    } });
+    pinFails = 0; document.documentElement.classList.remove('locked'); closePinPad(); render();
+  } catch (e) {
+    if (pinCtx) paintPin(tx('PIN দিয়েও খুলতে পারেন', 'You can also use your PIN'));
+  } finally { bioBusy = false; }
+}
+
 function showResetPanel(step) {
   $('#lock .lock-inner').hidden = true;
   const r = $('#lock-reset'); r.hidden = false;
@@ -1074,28 +1293,30 @@ const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
 
 /** remove every expense matching `test`, then offer Undo */
 function removeExpenses(test) {
-  const removed = state.expenses.filter(test);
-  if (!removed.length) { toast(tx('মোছার মতো কোনো খরচ নেই', 'Nothing to delete')); return; }
+  const remE = state.expenses.filter(test), remI = incList().filter(test), n = remE.length + remI.length;
+  if (!n) { toast(tx('মোছার মতো কিছু নেই', 'Nothing to delete')); return; }
   state.expenses = state.expenses.filter(x => !test(x));
+  state.incomes = incList().filter(x => !test(x));
   saveState(); render(); vibrate(20);
-  toast(`🗑️ ${removed.length} ${tx('টি খরচ মোছা হয়েছে', removed.length > 1 ? 'expenses deleted' : 'expense deleted')} (${money(sum(removed))})`, {
+  toast(`🗑️ ${n} ${tx('টি হিসাব মোছা হয়েছে', n > 1 ? 'records deleted' : 'record deleted')}`, {
     label: tx('ফেরত আনুন', 'Undo'),
-    fn: () => { state.expenses.push(...removed); saveState(); render(); toast('↩️ ' + tx('ফেরত আনা হয়েছে', 'Restored')); },
+    fn: () => { state.expenses.push(...remE); incList().push(...remI); saveState(); render(); toast('↩️ ' + tx('ফেরত আনা হয়েছে', 'Restored')); },
   });
 }
 
 function deleteEntry(id) {
-  const x = state.expenses.find(e => e.id === id);
+  const isInc = incList().some(e => e.id === id);
+  const x = isInc ? incList().find(e => e.id === id) : state.expenses.find(e => e.id === id);
   if (!x) return;
-  confirmBox(tx('এই খরচটা মুছবেন?', 'Delete this expense?'),
+  confirmBox(isInc ? tx('এই আয়টা মুছবেন?', 'Delete this income?') : tx('এই খরচটা মুছবেন?', 'Delete this expense?'),
     `${x.e || ''} ${tx(x.bn, x.en)} — ${money(x.amount)} (${fmtDate(x.date, { day: 'numeric', month: 'short', year: 'numeric' })})`,
     tx('মুছুন', 'Delete'), () => removeExpenses(e => e.id === id));
 }
 
 function deleteDay(date) {
-  const n = state.expenses.filter(x => x.date === date);
-  confirmBox(tx('এই দিনের সব খরচ মুছবেন?', "Delete this day's expenses?"),
-    `${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} — ${n.length} ${tx('টি খরচ', n.length > 1 ? 'expenses' : 'expense')}, ${money(sum(n))}`,
+  const n = [...state.expenses, ...incList()].filter(x => x.date === date);
+  confirmBox(tx('এই দিনের সব হিসাব মুছবেন?', "Delete everything on this day?"),
+    `${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} — ${n.length} ${tx('টি হিসাব', n.length > 1 ? 'records' : 'record')}`,
     tx('সব মুছুন', 'Delete all'), () => removeExpenses(x => x.date === date));
 }
 
@@ -1121,9 +1342,9 @@ function deleteRangeForm() {
       return x => !!a && !!b && x.date >= a && x.date <= b;
     };
     const preview = () => {
-      const hit = state.expenses.filter(test());
+      const hit = [...state.expenses, ...incList()].filter(test());
       card.querySelector('#rg-preview').innerHTML = hit.length
-        ? `${hit.length} ${L('টি খরচ মুছে যাবে', hit.length > 1 ? 'expenses will be deleted' : 'expense will be deleted')} — <b class="num">${money(sum(hit))}</b>`
+        ? `${hit.length} ${L('টি হিসাব (খরচ ও আয়) মুছে যাবে', hit.length > 1 ? 'records (expenses & income) will be deleted' : 'record will be deleted')}`
         : L('এই সময়ে কোনো খরচ নেই', 'No expenses in this period');
       card.querySelector('[data-m=ok]').disabled = !hit.length;
     };
@@ -1166,17 +1387,40 @@ function download(name, content, type) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+const backupName = () => `expense-diary-backup-${today()}.json`;
+const backupJSON = () => JSON.stringify({ app: 'expense-diary', version: 2, exportedAt: new Date().toISOString(), data: state }, null, 1);
 function exportBackup() {
-  const data = { app: 'expense-diary', version: 1, exportedAt: new Date().toISOString(), data: state };
-  download(`expense-diary-backup-${today()}.json`, JSON.stringify(data, null, 1), 'application/json');
+  download(backupName(), backupJSON(), 'application/json');
   state.lastBackup = Date.now(); saveState(); render();
-  toast('✓ ' + tx('ব্যাকআপ ফাইল ডাউনলোড হয়েছে', 'Backup downloaded'));
+  toast('✓ ' + tx('Downloads ফোল্ডারে সেভ হয়েছে: ', 'Saved in Downloads: ') + backupName());
+}
+function canShareFiles() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); }
+  catch (e) { return false; }
+}
+async function shareBackup() {
+  try {
+    await navigator.share({ files: [new File([backupJSON()], backupName(), { type: 'application/json' })], title: 'Expense Diary backup' });
+    state.lastBackup = Date.now(); saveState(); render();
+    toast('✓ ' + tx('ব্যাকআপ পাঠানো হয়েছে', 'Backup shared'));
+  } catch (e) { if (e && e.name !== 'AbortError') toast(tx('পাঠানো গেল না, "সেভ করুন" ব্যবহার করুন', 'Could not share, use "Save" instead')); }
+}
+function restoreInfo() {
+  modal(`<h3>⬆️ ${L('ব্যাকআপ থেকে ফেরত আনুন', 'Restore from backup')}</h3>
+    <p>${tx('পরের ধাপে ফোনের ফাইল খুলবে। <b>expense-diary-backup-…json</b> নামের ফাইলটা বেছে নিন (সাধারণত Downloads ফোল্ডারে থাকে)।', 'Next, your phone\'s files will open. Pick the file named <b>expense-diary-backup-…json</b> (usually in the Downloads folder).')}</p>
+    <p>${L('ফাইলের সব হিসাব এই অ্যাপে যোগ হবে। এখনকার কোনো হিসাব মুছবে না, একই হিসাব দুবার যোগ হবে না।', 'All records in the file are added here. Nothing here is deleted, and nothing is added twice.')}</p>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="btn-primary" data-m="ok">📂 ${L('ফাইল বেছে নিন', 'Choose file')}</button></div>`, card => {
+    card.querySelector('[data-m=cancel]').onclick = () => closeModal();
+    card.querySelector('[data-m=ok]').onclick = () => { closeModal(); $('#import-file').click(); };
+  });
 }
 function exportCSV() {
-  const rows = [['Date', 'Category', 'Item', 'Amount (INR)', 'Paid by', 'Note']];
-  [...state.expenses].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts).forEach(x => {
+  const rows = [['Date', 'Type', 'Category / Source', 'Item', 'Amount (INR)', 'Paid by / Received in', 'Note']];
+  [...state.expenses, ...incList()].sort((a, b) => a.date.localeCompare(b.date) || a.ts - b.ts).forEach(x => {
+    if (x.src) { rows.push([x.date, 'Income', tx(INCOME_CAT.bn, INCOME_CAT.en), tx(x.bn, x.en), x.amount, x.pay ? payInfo(x.pay).en : '', x.note || '']); return; }
     const c = getCat(x.cat);
-    rows.push([x.date, tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.pay ? payInfo(x.pay).en : '', x.note || '']);
+    rows.push([x.date, 'Expense', tx(c.bn, c.en), tx(x.bn, x.en), x.amount, x.pay ? payInfo(x.pay).en : '', x.note || '']);
   });
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   download(`expense-diary-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
@@ -1197,6 +1441,10 @@ function importBackup(file) {
         }
       });
       (d.customCats || []).forEach(c => { if (!state.customCats.some(x => x.id === c.id)) state.customCats.push(c); });
+      const iids = new Set(incList().map(x => x.id));
+      (d.incomes || []).forEach(x => {
+        if (x && x.id && !iids.has(x.id) && typeof x.amount === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(x.date)) { incList().push(x); iids.add(x.id); added++; }
+      });
       const lids = new Set(loanList().map(x => x.id));
       (d.loans || []).forEach(x => {
         if (x && x.id && !lids.has(x.id) && typeof x.amount === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && (x.type === 'took' || x.type === 'gave')) {
@@ -1245,7 +1493,12 @@ document.addEventListener('click', e => {
   }
   if (d.goday) { flashId = null; viewMonth = d.goday.slice(0, 7); showView('daily'); setTimeout(() => $('#day-' + d.goday)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); return; }
   if (d.gomonth) { viewMonth = d.gomonth; return render(); }
-  if (d.lang) { state.settings.lang = d.lang; saveState(); return render(); }
+  if (d.lang) {
+    state.settings.lang = d.lang; saveState();
+    if ($('#modal').classList.contains('open')) closeModal();
+    render(); return toast('🌐 ' + tx('ভাষা বদলেছে', 'Language changed'));
+  }
+  if (t.id === 'btn-lang') return langMenu();
   if (d.delCat) {
     const c = getCat(d.delCat);
     return confirmBox(tx('ক্যাটাগরি মুছবেন?', 'Delete category?'), `${c.icon} ${tx(c.bn, c.en)} — ${tx('আগের খরচগুলো থেকে যাবে, শুধু তালিকা থেকে সরে যাবে।', 'Past expenses stay, it is only removed from the list.')}`,
@@ -1264,6 +1517,9 @@ document.addEventListener('click', e => {
   }
 
   // add flow
+  if (d.kind) { add.kind = d.kind; add.pay = d.kind === 'income' ? (state.settings.lastIncPay || 'bank') : (state.settings.lastPay || 'cash'); return renderStep(); }
+  if (d.pickSrc) { const x = getSrc(d.pickSrc); add.cat = x.id; add.item = { bn: x.bn, en: x.en, e: x.e }; vibrate(10); return goStep(3); }
+  if (d.editIncome) return openEditIncome(d.editIncome);
   if (d.pickCat) { add.cat = d.pickCat; return goStep(2); }
   if (d.pickItem !== undefined) { add.item = catItems(getCat(add.cat))[Number(d.pickItem)]; vibrate(10); return goStep(3); }
   if (d.recent !== undefined) {
@@ -1287,10 +1543,11 @@ document.addEventListener('click', e => {
 
   switch (d.act) {
     case 'add': return openAdd();
+    case 'add-income': return openAddIncome();
     case 'save': return saveExpense();
     case 'change-item': add.note = $('#note-in').value; add.date = $('#date-in').value || add.date; return goStep(1);
     case 'delete':
-      return confirmBox(tx('এই খরচটা মুছবেন?', 'Delete this expense?'), `${tx(add.item.bn, add.item.en)} — ${money(Number(add.amount))}`, tx('মুছুন', 'Delete'), () => {
+      return confirmBox(add.kind === 'income' ? tx('এই আয়টা মুছবেন?', 'Delete this income?') : tx('এই খরচটা মুছবেন?', 'Delete this expense?'), `${tx(add.item.bn, add.item.en)} — ${money(Number(add.amount))}`, tx('মুছুন', 'Delete'), () => {
         const id = add.editId; closeSheet(); removeExpenses(x => x.id === id);
       });
     case 'del-range': return deleteRangeForm();
@@ -1300,14 +1557,18 @@ document.addEventListener('click', e => {
     case 'csv': return exportCSV();
     case 'report': return printReport();
     case 'pin-set': return setPinFlow();
+    case 'bio': return bioUnlock();
+    case 'bio-on': return bioRegister();
+    case 'bio-off': state.settings.bio = null; saveState(); render(); return toast(tx('ফিঙ্গারপ্রিন্ট দিয়ে খোলা বন্ধ হয়েছে', 'Fingerprint unlock is off'));
     case 'pin-change': return verifyPinThen(() => setPinFlow());
     case 'pin-remove': return verifyPinThen(() => {
-      state.settings.pin = null; saveState(); closePinPad(); render();
+      state.settings.pin = null; state.settings.bio = null; saveState(); closePinPad(); render();
       toast('🔓 ' + tx('PIN লক বন্ধ হয়েছে', 'PIN lock is off'));
     });
     case 'loans-csv': return exportLoansCSV();
     case 'add-loan': return loanForm();
-    case 'import': return $('#import-file').click();
+    case 'import': return restoreInfo();
+    case 'share-backup': return shareBackup();
     case 'install':
       if (deferredInstall) {
         deferredInstall.prompt();
@@ -1334,7 +1595,7 @@ document.addEventListener('input', e => {
     main.style.display = 'none';
     const hits = [];
     allCats().forEach(c => catItems(c).forEach((it, i) => {
-      if ((it.bn + ' ' + it.en).toLowerCase().includes(q) && hits.length < 60) hits.push({ c, it, i });
+      if ((it.bn + ' ' + it.en + ' ' + (HI_NAMES[it.en] || '')).toLowerCase().includes(q) && hits.length < 60) hits.push({ c, it, i });
     }));
     res.innerHTML = hits.length ? hits.map(({ c, it, i }) => `<button class="entry" data-search="${esc(c.id)}|${i}">
         <div class="ebub" style="background:${grad(c)}">${esc(it.e)}</div>
@@ -1377,11 +1638,43 @@ new MutationObserver(() => { if (add && add.step === 3) updateAmount(false); }).
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 $('#import-file').addEventListener('change', e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; });
 
-// Android back button closes the sheet
+/* ================= PHONE BACK BUTTON =================
+   One extra "guard" history entry sits on top of the app. Each back press removes it;
+   we undo one step inside the app (close a popup, go back a step, go to Daily) and put
+   the guard back. On the Daily page we ask before letting the app close. */
+let exitAsked = false;
+function pushGuard() { if (!history.state || !history.state.guard) history.pushState({ guard: 1 }, ''); }
+function askExit() {
+  exitAsked = true;
+  modal(`<div class="exit-ic">👋</div><h3 style="text-align:center">${L('অ্যাপ বন্ধ করবেন?', 'Close Expense Diary?')}</h3>
+    <p style="text-align:center">${L('আপনি কি নিশ্চিত যে অ্যাপটা বন্ধ করতে চান?', 'Are you sure you want to close the app?')}</p>
+    <div class="modal-actions"><button class="btn-ghost" data-m="stay">${L('না, থাকুন', 'No, stay')}</button>
+    <button class="btn-primary" data-m="exit">${L('হ্যাঁ, বন্ধ করুন', 'Yes, close')}</button></div>`, card => {
+    card.querySelector('[data-m=stay]').onclick = () => closeModal();
+    card.querySelector('[data-m=exit]').onclick = () => {
+      closeModal(true);           // leave the guard off: we are on the first page now
+      window.close();             // works in most installed apps
+      setTimeout(() => toast(tx('বন্ধ করতে আরেকবার Back চাপুন', 'Press back once more to close')), 250);
+    };
+  });
+}
 window.addEventListener('popstate', () => {
-  if ($('#modal').classList.contains('open')) { closeModal(); history.pushState({ sheet: 1 }, ''); return; }
-  if ($('#sheet').classList.contains('open')) closeSheet(true);
+  if (exitAsked) return;                          // back pressed again on the exit question → app closes
+  if ($('#lock').classList.contains('show')) {
+    if (pinCtx && pinCtx.cancelable) closePinPad();
+    return pushGuard();
+  }
+  if ($('#modal').classList.contains('open')) { closeModal(); return pushGuard(); }
+  if ($('#sheet').classList.contains('open')) {
+    if (add && add.step > 1 && !(add.editId && add.step === 3)) goStep(add.kind === 'income' && add.step === 3 ? 1 : add.step - 1);
+    else closeSheet();
+    return pushGuard();
+  }
+  if (currentView !== 'daily') { showView('daily'); return pushGuard(); }
+  askExit();
 });
+history.replaceState({ root: 1 }, '');
+pushGuard();
 
 // re-render when the day changes (app left open overnight)
 let lastDay = today();
