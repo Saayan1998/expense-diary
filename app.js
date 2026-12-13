@@ -4,11 +4,11 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
-const APP_VERSION = 13; // keep in step with CACHE in sw.js
+const APP_VERSION = 14; // keep in step with CACHE in sw.js
 
 /* ================= STATE ================= */
 function defaultState() {
-  return { expenses: [], incomes: [], loans: [], customCats: [], customItems: {}, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
+  return { expenses: [], incomes: [], loans: [], customCats: [], customItems: {}, hidden: { cats: [], items: {} }, settings: { lang: 'both' }, lastBackup: null, hideInstall: false };
 }
 function loadState() {
   try {
@@ -133,13 +133,18 @@ function sortAZ(arr) {
   return [...arr].sort((a, b) => (isCatchAll(a) - isCatchAll(b)) || col.compare(shownName(a), shownName(b)));
 }
 
-function allCats() { return sortAZ([...CATEGORIES, ...state.customCats]); }
+/* categories / items the user removed: built-in ones are hidden, their own ones are deleted */
+const hid = () => (state.hidden ||= { cats: [], items: {} });
+const isHiddenCat = id => hid().cats.includes(id);
+const isHiddenItem = (cid, en) => (hid().items[cid] || []).includes(en);
+
+function allCats(withHidden) { return sortAZ([...CATEGORIES, ...state.customCats].filter(c => withHidden || !isHiddenCat(c.id))); }
 function getCat(id) {
   return CATEGORIES.find(c => c.id === id) || state.customCats.find(c => c.id === id) ||
     { id, bn: 'অন্যান্য', en: 'Other', icon: '🗂️', color: ['#8e9eab', '#5d6d7e'], items: [] };
 }
-function catItems(cat) {
-  const base = (cat.items || []).map(([bn, en, e]) => ({ bn, en, e }));
+function catItems(cat, withHidden) {
+  const base = (cat.items || []).map(([bn, en, e]) => ({ bn, en, e })).filter(it => withHidden || !isHiddenItem(cat.id, it.en));
   const custom = (state.customItems[cat.id] || []).map(x => ({ ...x, custom: true }));
   return sortAZ([...custom, ...base]);
 }
@@ -783,6 +788,12 @@ function renderSettings() {
       <button class="set-btn" data-act="loans-csv"><span class="ic">🤝</span><span>${L('ধার-দেনার Excel (CSV)', 'Loans (CSV)')}<small>${L('কার থেকে নিলেন, কাকে দিলেন', 'Money borrowed and lent')}</small></span></button>
     </div>
 
+    <div class="set-title">🗂️ ${L('ক্যাটাগরি ও জিনিস', 'Categories & items')}</div>
+    <div class="card">
+      <button class="set-btn" data-act="manage-list"><span class="ic">🗂️</span><span>${L('তালিকা সাজান — লুকান, মুছুন বা ফেরত আনুন', 'Manage list — hide, delete or bring back')}
+        <small>${(() => { const n = hid().cats.length + Object.values(hid().items).reduce((a, x) => a + x.length, 0); return n ? `${n} ${L('টি লুকানো আছে', 'hidden right now')}` : L('যেকোনো ক্যাটাগরি বা জিনিস সরাতে পারবেন', 'Remove any category or item'); })()}</small></span></button>
+    </div>
+
     <div class="set-title">⭐ ${L('আমার যোগ করা', 'My custom entries')}</div>
     <div class="card">
       <button class="set-btn" data-act="new-cat"><span class="ic">➕</span><span>${L('নতুন ক্যাটাগরি যোগ করুন', 'Add a new category')}</span></button>
@@ -1043,6 +1054,7 @@ function openEditIncome(id) {
   openSheet();
 }
 function openSheet() {
+  editList = false;
   const sh = $('#sheet');
   sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
@@ -1109,9 +1121,10 @@ function step1HTML() {
     <div id="step1-main">
       ${rec.length ? `<div class="sec-title">⚡ ${L('সম্প্রতি ব্যবহৃত', 'Recently used')}</div>
       <div class="chips">${rec.map((x, i) => `<button class="chip" data-recent="${i}"><span class="e">${esc(x.e)}</span>${esc(tx(x.bn, x.en))}</button>`).join('')}</div>` : ''}
-      <div class="sec-title">📂 ${L('ক্যাটাগরি বেছে নিন', 'Pick a category')}</div>
-      <div class="grid">
-        ${allCats().map((c, i) => `<button class="tile" data-pick-cat="${esc(c.id)}" style="animation-delay:${i * 18}ms">
+      <div class="sec-row"><div class="sec-title">📂 ${L('ক্যাটাগরি বেছে নিন', 'Pick a category')}</div>${editBtnHTML()}</div>
+      ${editHintHTML()}
+      <div class="grid ${editList ? 'editing' : ''}">
+        ${allCats().map((c, i) => `<button class="tile" data-pick-cat="${esc(c.id)}" style="animation-delay:${i * 18}ms"><span class="tile-x">✕</span>
           <div class="ti" style="background:${grad(c)}">${esc(c.icon)}</div>
           <div class="tn">${nm(c.bn, c.en)}</div><div class="tc">${catItems(c).length} ${L('টি জিনিস', 'items')}</div></button>`).join('')}
         <button class="tile add" data-act="new-cat"><div class="ti">＋</div><div class="tn">${L('নতুন ক্যাটাগরি', 'New category')}</div></button>
@@ -1126,9 +1139,11 @@ function step2HTML() {
       <div><div class="cn">${nm(c.bn, c.en)}</div><div class="cc">${items.length} ${L('টি জিনিস থেকে বেছে নিন', 'items to choose from')}</div></div></div>
     <div class="search"><input id="q-cat" type="search" autocomplete="off" placeholder="${esc(tx('এই ক্যাটাগরিতে খুঁজুন…', 'Search in this category…'))}"></div>
     <div id="cat-sugg"></div>
-    <div class="grid items-grid" id="items-grid">
+    <div class="sec-row"><div class="sec-title">🧾 ${L('জিনিস বেছে নিন', 'Pick an item')}</div>${editBtnHTML()}</div>
+    ${editHintHTML()}
+    <div class="grid items-grid ${editList ? 'editing' : ''}" id="items-grid">
       <button class="tile add" data-act="new-item"><div class="ti">＋</div><div class="tn">${L('নতুন জিনিস', 'New item')}</div></button>
-      ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" data-s="${esc((it.bn + ' ' + it.en + ' ' + (HI_NAMES[it.en] || '')).toLowerCase())}" style="animation-delay:${Math.min(i, 30) * 12}ms">
+      ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" style="animation-delay:${Math.min(i, 30) * 12}ms"><span class="tile-x">✕</span>
         <div class="ti">${esc(it.e)}</div><div class="tn">${nm(it.bn, it.en)}</div></button>`).join('')}
     </div></div>`;
 }
@@ -1238,6 +1253,7 @@ function modal(html, onReady) {
 }
 function closeModal() {
   const m = $('#modal'); m.classList.remove('open'); m.setAttribute('aria-hidden', 'true');
+  mgOpen = null;
   if (exitAsked) { exitAsked = false; refillGuards(); }
 }
 
@@ -1347,6 +1363,92 @@ function smartAddForm(x) {
       if (add) { add.kind = 'expense'; add.cat = cat; add.item = { bn: it.bn, en: it.en, e: it.e }; goStep(3); } else render();
     };
   });
+}
+
+/* ================= REMOVE / HIDE CATEGORIES & ITEMS ================= */
+let editList = false;   // "Edit" mode in the add-expense lists
+let mgOpen = null;      // categories opened in the Settings list manager (null = manager closed)
+const isCustomCat = id => id.startsWith('c_');
+
+function editBtnHTML() {
+  return `<button class="edit-btn ${editList ? 'on' : ''}" data-act="edit-list">${editList ? '✓ ' + L('হয়ে গেছে', 'Done') : '✏️ ' + L('সরান', 'Remove')}</button>`;
+}
+function editHintHTML() {
+  return editList ? `<div class="edit-hint">${L('যেটা সরাতে চান তাতে চাপুন। আগের খরচ মুছবে না।', 'Tap the one you want to remove. Past expenses stay.')}</div>` : '';
+}
+
+/* each returns an "undo" function */
+function removeCatNow(id) {
+  if (isCustomCat(id)) {
+    const k = state.customCats.findIndex(x => x.id === id), cat = state.customCats[k], items = state.customItems[id];
+    state.customCats.splice(k, 1); delete state.customItems[id];
+    return () => { state.customCats.splice(k, 0, cat); if (items) state.customItems[id] = items; };
+  }
+  hid().cats.push(id);
+  return () => { hid().cats = hid().cats.filter(x => x !== id); };
+}
+function removeItemNow(cid, it) {
+  if (it.custom) {
+    const arr = state.customItems[cid] || [], k = arr.findIndex(x => x.id === it.id), orig = arr[k];
+    arr.splice(k, 1);
+    return () => arr.splice(k, 0, orig);
+  }
+  (hid().items[cid] ||= []).push(it.en);
+  return () => { hid().items[cid] = (hid().items[cid] || []).filter(x => x !== it.en); };
+}
+function refreshLists() {
+  if (add) renderStep(); else render();
+  if (mgOpen && $('#modal').classList.contains('open')) renderManager();
+}
+function afterListChange(undo, msg) {
+  saveState(); vibrate(15); refreshLists();
+  toast(msg, { label: tx('ফেরত আনুন', 'Undo'), fn: () => { undo(); saveState(); refreshLists(); } });
+}
+function askRemoveCat(id) {
+  const c = getCat(id);
+  confirmBox(tx('ক্যাটাগরি সরাবেন?', 'Remove this category?'),
+    `${c.icon} ${tx(c.bn, c.en)} — ` + (isCustomCat(id)
+      ? tx('আপনার যোগ করা ক্যাটাগরিটা মুছে যাবে। আগের খরচ থেকে যাবে।', 'Your own category will be deleted. Past expenses stay.')
+      : tx('তালিকা থেকে লুকিয়ে যাবে। আগের খরচ থেকে যাবে। Settings → তালিকা সাজান থেকে আবার ফেরত আনা যাবে।', 'It will be hidden from the list. Past expenses stay. You can bring it back from Settings → Manage list.')),
+    tx('সরিয়ে দিন', 'Remove'), () => afterListChange(removeCatNow(id), '🗑️ ' + tx('ক্যাটাগরি সরানো হয়েছে', 'Category removed')));
+}
+function askRemoveItem(cid, it) {
+  confirmBox(tx('জিনিসটা সরাবেন?', 'Remove this item?'),
+    `${it.e} ${tx(it.bn, it.en)} — ` + (it.custom
+      ? tx('আপনার যোগ করা জিনিসটা মুছে যাবে। আগের খরচ থেকে যাবে।', 'Your own item will be deleted. Past expenses stay.')
+      : tx('তালিকা থেকে লুকিয়ে যাবে। আগের খরচ থেকে যাবে। Settings → তালিকা সাজান থেকে আবার ফেরত আনা যাবে।', 'It will be hidden from the list. Past expenses stay. You can bring it back from Settings → Manage list.')),
+    tx('সরিয়ে দিন', 'Remove'), () => afterListChange(removeItemNow(cid, it), '🗑️ ' + tx('জিনিস সরানো হয়েছে', 'Item removed')));
+}
+
+/* Settings → Manage list: hide, delete or bring back any category or item */
+function renderManager() {
+  const card = $('#modal-card'), keep = card.scrollTop;
+  const nHidden = hid().cats.length + Object.values(hid().items).reduce((a, x) => a + x.length, 0);
+  const rows = allCats(true).map(c => {
+    const off = isHiddenCat(c.id), open = mgOpen.has(c.id), items = catItems(c, true);
+    const shown = items.filter(it => it.custom || !isHiddenItem(c.id, it.en)).length;
+    return `<div class="mg-cat ${off ? 'off' : ''}">
+      <div class="mg-row">
+        <button class="mg-head" data-mg-open="${esc(c.id)}"><span class="ebub mg-ic" style="background:${grad(c)}">${esc(c.icon)}</span>
+          <span class="mg-name">${nm(c.bn, c.en)}<small>${off ? L('লুকানো আছে', 'Hidden') : `${shown}/${items.length} ${L('টি জিনিস দেখাচ্ছে', 'items shown')}`}</small></span>
+          <span class="mg-chev">${open ? '▴' : '▾'}</span></button>
+        <button class="mg-btn ${off ? 'show' : ''}" data-mg-cat="${esc(c.id)}">${off ? '↩️ ' + L('ফেরত', 'Show') : isCustomCat(c.id) ? L('মুছুন', 'Delete') : L('লুকান', 'Hide')}</button>
+      </div>
+      ${open ? `<div class="mg-items">${items.map((it, k) => {
+        const ih = !it.custom && isHiddenItem(c.id, it.en);
+        return `<div class="mg-item ${ih ? 'off' : ''}"><span class="mg-iname">${esc(it.e)} ${nm(it.bn, it.en, 'inline')}</span>
+          <button class="mg-btn sm ${ih ? 'show' : ''}" data-mg-item="${esc(c.id)}|${k}">${ih ? '↩️ ' + L('ফেরত', 'Show') : it.custom ? L('মুছুন', 'Delete') : L('লুকান', 'Hide')}</button></div>`;
+      }).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+  modal(`<h3>🗂️ ${L('ক্যাটাগরি ও জিনিসের তালিকা', 'Categories & items')}</h3>
+    <p>${L('যা কাজে লাগে না লুকিয়ে রাখুন বা মুছে দিন। আগের খরচ মুছবে না। ক্যাটাগরিতে চাপ দিলে ভেতরের জিনিস দেখাবে।', "Hide or delete what you don't use. Past expenses stay. Tap a category to see its items.")}</p>
+    ${nHidden ? `<button class="mg-restore" data-act="mg-restore-all">↩️ ${L('লুকানো সব ফেরত আনুন', 'Bring back everything hidden')} (${nHidden})</button>` : ''}
+    <div class="mg-list">${rows}</div>
+    <div class="modal-actions"><button class="btn-ghost" data-m="close">${L('বন্ধ করুন', 'Close')}</button></div>`, c => {
+    c.querySelector('[data-m=close]').onclick = () => closeModal();
+  });
+  card.scrollTop = keep;
 }
 
 /* ================= PIN LOCK ================= */
@@ -1751,6 +1853,18 @@ document.addEventListener('click', e => {
   if (d.kind) { add.kind = d.kind; add.pay = d.kind === 'income' ? (state.settings.lastIncPay || 'bank') : (state.settings.lastPay || 'cash'); return renderStep(); }
   if (d.pickSrc) { const x = getSrc(d.pickSrc); add.cat = x.id; add.item = { bn: x.bn, en: x.en, e: x.e }; vibrate(10); return goStep(3); }
   if (d.editIncome) return openEditIncome(d.editIncome);
+  if (editList && d.pickCat) return askRemoveCat(d.pickCat);
+  if (editList && d.pickItem !== undefined) return askRemoveItem(add.cat, catItems(getCat(add.cat))[Number(d.pickItem)]);
+  if (d.mgOpen) { mgOpen.has(d.mgOpen) ? mgOpen.delete(d.mgOpen) : mgOpen.add(d.mgOpen); return renderManager(); }
+  if (d.mgCat) {
+    if (isHiddenCat(d.mgCat)) { hid().cats = hid().cats.filter(x => x !== d.mgCat); saveState(); return refreshLists(); }
+    return afterListChange(removeCatNow(d.mgCat), '🗑️ ' + tx('ক্যাটাগরি সরানো হয়েছে', 'Category removed'));
+  }
+  if (d.mgItem) {
+    const [cid, k] = d.mgItem.split('|'), it = catItems(getCat(cid), true)[Number(k)];
+    if (!it.custom && isHiddenItem(cid, it.en)) { hid().items[cid] = hid().items[cid].filter(x => x !== it.en); saveState(); return refreshLists(); }
+    return afterListChange(removeItemNow(cid, it), '🗑️ ' + tx('জিনিস সরানো হয়েছে', 'Item removed'));
+  }
   if (d.pickCat) { add.cat = d.pickCat; return goStep(2); }
   if (d.pickItem !== undefined) { add.item = catItems(getCat(add.cat))[Number(d.pickItem)]; vibrate(10); return goStep(3); }
   if (d.recent !== undefined) {
@@ -1774,6 +1888,9 @@ document.addEventListener('click', e => {
 
   switch (d.act) {
     case 'add': return openAdd();
+    case 'edit-list': editList = !editList; vibrate(8); return renderStep();
+    case 'manage-list': mgOpen = new Set(); return renderManager();
+    case 'mg-restore-all': state.hidden = { cats: [], items: {} }; saveState(); refreshLists(); return toast('↩️ ' + tx('সব ফেরত আনা হয়েছে', 'Everything is back'));
     case 'days-all': {
       const ds = [...new Set([...byMonth(viewMonth), ...incByMonth(viewMonth)].map(x => x.date))];
       const allOpen = ds.every(x => openDays.has(x));
