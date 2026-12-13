@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
-const APP_VERSION = 11; // keep in step with CACHE in sw.js
+const APP_VERSION = 12; // keep in step with CACHE in sw.js
 
 /* ================= STATE ================= */
 function defaultState() {
@@ -21,6 +21,11 @@ function loadState() {
   return defaultState();
 }
 let state = loadState();
+function learnCustomHindi() {
+  if (typeof HI_NAMES === 'undefined') return;
+  Object.values(state.customItems || {}).flat().forEach(it => { if (it && it.hi && !HI_NAMES[it.en]) HI_NAMES[it.en] = it.hi; });
+}
+learnCustomHindi();
 function saveState() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
   catch (e) { toast(tx('সেভ করা যায়নি! ফোনের স্টোরেজ দেখুন', 'Could not save! Check storage')); }
@@ -249,8 +254,9 @@ function renderDaily() {
     list = days.map((day, di) => {
       const isToday = day.date === t, isY = day.date === y;
       const rel = isToday ? tx('আজ', 'Today') : isY ? tx('গতকাল', 'Yesterday') : '';
-      return `<div class="day-card" id="day-${day.date}" style="animation-delay:${Math.min(di, 6) * 50}ms">
-        <div class="day-head">
+      const open = openDays.has(day.date);
+      return `<div class="day-card ${open ? 'open' : ''}" id="day-${day.date}" style="animation-delay:${Math.min(di, 6) * 50}ms">
+        <div class="day-head" data-toggle-day="${day.date}" role="button" aria-expanded="${open}">
           <div class="day-date">
             <div class="dnum"><b>${pd(day.date).getDate()}</b><span>${esc(fmtDate(day.date, { month: 'short' }))}</span></div>
             <div><div class="dname">${esc(fmtDate(day.date, { weekday: 'long' }))}${rel ? `<span class="badge-today">${esc(rel)}</span>` : ''}</div>
@@ -259,6 +265,7 @@ function renderDaily() {
           <div class="day-right">
             <div class="day-total"><div class="l">${L('সেদিনের খরচ', 'Day spent')}</div><div class="v">${money(day.total)}</div></div>
             <button class="ddel" data-del-day="${day.date}" aria-label="${L('এই দিনের সব মুছুন', 'Delete this day')}">${TRASH}</button>
+            <span class="dchev" aria-hidden="true">▾</span>
           </div>
         </div>
         <div class="entries">${day.inc.map(incomeRowHTML).join('')}${day.items.map(entryHTML).join('')}</div>
@@ -282,6 +289,8 @@ function renderDaily() {
     </div>
     ${monthNavHTML(monthTotal)}
     ${balanceCardHTML(viewMonth)}
+    ${days.length ? `<div class="days-tools"><span>👆 ${L('দিনে চাপ দিলে সেদিনের খরচের তালিকা খুলবে', 'Tap a day to see its list')}</span>
+      <button data-act="days-all">${days.every(d => openDays.has(d.date)) ? '▴ ' + L('সব বন্ধ', 'Close all') : '▾ ' + L('সব খুলুন', 'Open all')}</button></div>` : ''}
     ${list}`;
 
   countUp($('#hero-amt'), tSum);
@@ -326,6 +335,8 @@ function balanceCardHTML(mk) {
       : `✅ ${L('এই মাসে সঞ্চয়', 'Saved this month')}: <b class="green">${money(saved)}</b> <span class="bal-pc">(${100 - pct}% ${L('আয়ের', 'of income')})</span>`}</div>
   </div>`;
 }
+
+let openDays = new Set();   // days whose list is open on the Daily page
 
 function entryHTML(x) {
   const c = getCat(x.cat);
@@ -1093,7 +1104,7 @@ function incomeStep1HTML() {
 function step1HTML() {
   const rec = recentItems();
   return `<div>
-    <div class="search"><input id="q-all" type="search" autocomplete="off" placeholder="${esc(tx('সব জিনিস খুঁজুন… যেমন: চাল, ওষুধ, Bus', 'Search all items… e.g. Rice, Bus'))}"></div>
+    <div class="search"><input id="q-all" type="search" autocomplete="off" placeholder="${esc(tx('খুঁজুন… যেমন: chal, dudh, jilipi, ওষুধ', 'Search… e.g. chal, dudh, jalebi, Bus'))}"></div>
     <div id="q-results" class="results"></div>
     <div id="step1-main">
       ${rec.length ? `<div class="sec-title">⚡ ${L('সম্প্রতি ব্যবহৃত', 'Recently used')}</div>
@@ -1114,6 +1125,7 @@ function step2HTML() {
     <div class="cat-banner" style="background:${grad(c)}"><div class="ci">${esc(c.icon)}</div>
       <div><div class="cn">${nm(c.bn, c.en)}</div><div class="cc">${items.length} ${L('টি জিনিস থেকে বেছে নিন', 'items to choose from')}</div></div></div>
     <div class="search"><input id="q-cat" type="search" autocomplete="off" placeholder="${esc(tx('এই ক্যাটাগরিতে খুঁজুন…', 'Search in this category…'))}"></div>
+    <div id="cat-sugg"></div>
     <div class="grid items-grid" id="items-grid">
       <button class="tile add" data-act="new-item"><div class="ti">＋</div><div class="tn">${L('নতুন জিনিস', 'New item')}</div></button>
       ${items.map((it, i) => `<button class="tile" data-pick-item="${i}" data-s="${esc((it.bn + ' ' + it.en + ' ' + (HI_NAMES[it.en] || '')).toLowerCase())}" style="animation-delay:${Math.min(i, 30) * 12}ms">
@@ -1192,7 +1204,7 @@ function saveExpense() {
     burst(add.item.e || '💸');
   }
   saveState(); vibrate(25);
-  flashId = id; viewMonth = date.slice(0, 7);
+  flashId = id; viewMonth = date.slice(0, 7); openDays.add(date);
   closeSheet();
   if (currentView !== 'daily') showView('daily'); else render();
 }
@@ -1212,7 +1224,7 @@ function saveIncome(amount, note, date) {
     burst('💰');
   }
   saveState(); vibrate(25);
-  flashId = id; viewMonth = date.slice(0, 7);
+  flashId = id; viewMonth = date.slice(0, 7); openDays.add(date);
   closeSheet();
   if (currentView !== 'daily') showView('daily'); else render();
 }
@@ -1272,14 +1284,68 @@ function newCategory() {
   });
 }
 function newItem() {
-  const c = getCat(add.cat);
-  nameForm({
-    title: tx('নতুন জিনিস', 'New item'), sub: `${c.icon} ${tx(c.bn, c.en)} — ${tx('এই ক্যাটাগরিতে যোগ হবে', 'will be added here')}`,
-    defEmoji: c.icon, onSave: ({ bn, en, e }) => {
-      const it = { id: uid(), bn, en, e };
-      (state.customItems[c.id] ||= []).unshift(it); saveState();
-      add.item = { bn, en, e }; goStep(3);
-    },
+  const c = getCat(add.cat), q = ($('#q-cat')?.value || '').trim();
+  const r = q ? smartSearch(q, c.id) : null;
+  smartAddForm((r && (r.ideas[0] || r.guess)) || { bn: '', en: '', e: c.icon, cat: c.id });
+}
+
+/* ---------- search results with suggestions ---------- */
+let lastIdeas = [];
+function ideaCardHTML(x, k, isGuess) {
+  const c = getCat(x.cat);
+  const name = lang() === 'bn' ? (x.bn || x.en) : lang() === 'hi' ? (x.hi || x.en) : x.en;
+  const sub = lang() === 'both' ? x.bn : lang() === 'hi' ? x.en : '';
+  return `<div class="idea ${isGuess ? 'guess' : ''}">
+    <div class="idea-l">✨ ${isGuess ? L('এই নামে কিছু নেই — নতুন জিনিস হিসেবে যোগ করুন', 'Nothing with this name — add it as a new item')
+      : L('তালিকায় আলাদা করে নেই — চাইলে নতুন জিনিস হিসেবে যোগ করুন', 'Not in the list on its own — add it as a new item if you like')}</div>
+    <div class="idea-row"><div class="ebub" style="background:${grad(c)}">${esc(x.e)}</div>
+      <div class="einfo"><div class="ename">${esc(name)}${sub && sub !== name ? ` <span class="idea-sub">${esc(sub)}</span>` : ''}</div>
+        <div class="ecat">${L('আইকন', 'Icon')} ${esc(x.e)} · ${L('ক্যাটাগরি', 'Category')}: ${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div></div>
+      <button class="btn-sm" data-idea="${k}">＋ ${L('যোগ', 'Add')}</button></div>
+    ${isGuess ? `<div class="idea-hint">${L('নাম, আইকন আর ক্যাটাগরি পরের ধাপে বদলে নিতে পারবেন', 'You can change the name, icon and category in the next step')}</div>` : ''}
+  </div>`;
+}
+function searchResultsHTML(q) {
+  const r = smartSearch(q);
+  lastIdeas = [...r.ideas, ...(r.guess ? [r.guess] : [])];
+  const row = p => `<button class="entry" data-search="${esc(p.c.id)}|${p.i}">
+      <div class="ebub" style="background:${grad(p.c)}">${esc(p.it.e)}</div>
+      <div class="einfo"><div class="ename">${nm(p.it.bn, p.it.en, 'inline')}</div><div class="ecat">${esc(p.c.icon)} ${esc(tx(p.c.bn, p.c.en))}</div></div>
+      <div class="eamt" style="color:var(--primary)">›</div></button>`;
+  const suggHTML = r.sugg.length ? `<div class="sec-title">💡 ${L('আপনি সম্ভবত এটা খুঁজছেন', 'You are probably looking for')}</div>${r.sugg.map(row).join('')}` : '';
+  const hitsHTML = r.hits.length ? `<div class="sec-title">🔎 ${L('নামে মিলেছে', 'Matching names')}</div>${r.hits.map(row).join('')}` : '';
+  const bestFirst = r.hits.length && r.hits[0].score >= 100;
+  return (bestFirst ? hitsHTML + suggHTML : suggHTML + hitsHTML)
+    + r.ideas.map((x, k) => ideaCardHTML(x, k, false)).join('')
+    + (r.guess ? ideaCardHTML(r.guess, r.ideas.length, true) : '');
+}
+
+function smartAddForm(x) {
+  let chosen = x.e || '🧾';
+  const emojis = [chosen, ...EMOJIS.filter(e => e !== chosen)];
+  modal(`<h3>✨ ${L('নতুন জিনিস যোগ করুন', 'Add a new item')}</h3>
+    <label>${L('নাম (বাংলায়)', 'Name in Bangla')}</label><input type="text" id="f-bn" maxlength="40" value="${esc(x.bn || '')}" placeholder="যেমন: জিলিপি">
+    <label>${L('নাম (English-এ)', 'Name in English')}</label><input type="text" id="f-en" maxlength="40" value="${esc(x.en || '')}" placeholder="e.g. Jalebi">
+    <label>${L('ক্যাটাগরি', 'Category')}</label>
+    <select id="f-cat" class="sel">${allCats().map(c => `<option value="${esc(c.id)}" ${c.id === x.cat ? 'selected' : ''}>${esc(c.icon)} ${esc(tx(c.bn, c.en))}</option>`).join('')}</select>
+    <label>${L('আইকন', 'Icon')}</label>
+    <div class="emojis">${emojis.map(e => `<button data-emo="${e}" class="${e === chosen ? 'on' : ''}">${e}</button>`).join('')}</div>
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="btn-primary" data-m="ok">${L('যোগ করুন', 'Add')}</button></div>`, card => {
+    card.querySelectorAll('[data-emo]').forEach(b => b.onclick = () => {
+      chosen = b.dataset.emo; card.querySelectorAll('[data-emo]').forEach(y => y.classList.toggle('on', y === b));
+    });
+    card.querySelector('[data-m=cancel]').onclick = () => closeModal();
+    card.querySelector('[data-m=ok]').onclick = () => {
+      const bn = card.querySelector('#f-bn').value.trim(), en = card.querySelector('#f-en').value.trim();
+      if (!bn && !en) { toast(tx('একটা নাম লিখুন', 'Please enter a name')); return; }
+      const cat = card.querySelector('#f-cat').value;
+      const it = { id: uid(), bn: bn || en, en: en || bn, e: chosen };
+      if (x.hi && it.en === x.en) { it.hi = x.hi; if (typeof HI_NAMES !== 'undefined') HI_NAMES[it.en] = x.hi; }
+      (state.customItems[cat] ||= []).unshift(it); saveState(); closeModal();
+      toast('✓ ' + tx('নতুন জিনিস যোগ হয়েছে', 'New item added'));
+      if (add) { add.kind = 'expense'; add.cat = cat; add.item = { bn: it.bn, en: it.en, e: it.e }; goStep(3); } else render();
+    };
   });
 }
 
@@ -1624,11 +1690,18 @@ function importBackup(file) {
 
 /* ================= EVENTS ================= */
 document.addEventListener('click', e => {
-  const t = e.target.closest('button, [data-goday], [data-gomonth]');
+  const t = e.target.closest('button, [data-goday], [data-gomonth], [data-toggle-day]');
   if (!t) return;
   const d = t.dataset;
 
   if (d.pin) return pinPress(d.pin);
+  if (d.toggleDay) {
+    const open = !openDays.has(d.toggleDay);
+    open ? openDays.add(d.toggleDay) : openDays.delete(d.toggleDay);
+    t.closest('.day-card').classList.toggle('open', open); t.setAttribute('aria-expanded', open); vibrate(8);
+    return;
+  }
+  if (d.idea !== undefined) return smartAddForm(lastIdeas[Number(d.idea)]);
   if (t.id === 'lock-cancel') return closePinPad();
   if (t.id === 'lock-forgot') return showResetPanel(1);
   if (d.reset) {
@@ -1649,7 +1722,7 @@ document.addEventListener('click', e => {
     openCats.has(d.catToggle) ? openCats.delete(d.catToggle) : openCats.add(d.catToggle);
     t.classList.toggle('open'); return;
   }
-  if (d.goday) { flashId = null; viewMonth = d.goday.slice(0, 7); showView('daily'); setTimeout(() => $('#day-' + d.goday)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); return; }
+  if (d.goday) { flashId = null; openDays.add(d.goday); viewMonth = d.goday.slice(0, 7); showView('daily'); setTimeout(() => $('#day-' + d.goday)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); return; }
   if (d.gomonth) { viewMonth = d.gomonth; return render(); }
   if (d.lang) {
     state.settings.lang = d.lang; saveState();
@@ -1701,6 +1774,12 @@ document.addEventListener('click', e => {
 
   switch (d.act) {
     case 'add': return openAdd();
+    case 'days-all': {
+      const ds = [...new Set([...byMonth(viewMonth), ...incByMonth(viewMonth)].map(x => x.date))];
+      const allOpen = ds.every(x => openDays.has(x));
+      ds.forEach(x => (allOpen ? openDays.delete(x) : openDays.add(x)));
+      return render();
+    }
     case 'add-income': return openAddIncome();
     case 'save': return saveExpense();
     case 'change-item': add.note = $('#note-in').value; add.date = $('#date-in').value || add.date; return goStep(1);
@@ -1754,19 +1833,17 @@ document.addEventListener('input', e => {
     const main = $('#step1-main'), res = $('#q-results');
     if (!q) { main.style.display = ''; res.innerHTML = ''; return; }
     main.style.display = 'none';
-    const hits = [];
-    allCats().forEach(c => catItems(c).forEach((it, i) => {
-      if ((it.bn + ' ' + it.en + ' ' + (HI_NAMES[it.en] || '')).toLowerCase().includes(q) && hits.length < 60) hits.push({ c, it, i });
-    }));
-    res.innerHTML = hits.length ? hits.map(({ c, it, i }) => `<button class="entry" data-search="${esc(c.id)}|${i}">
-        <div class="ebub" style="background:${grad(c)}">${esc(it.e)}</div>
-        <div class="einfo"><div class="ename">${nm(it.bn, it.en, 'inline')}</div><div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}</div></div>
-        <div class="eamt" style="color:var(--primary)">›</div></button>`).join('')
-      : `<div class="empty"><div class="big">🔎</div><p>${L('কিছু পাওয়া যায়নি। ক্যাটাগরি বেছে "+ নতুন জিনিস" যোগ করুন।', 'Nothing found. Pick a category and add a "New item".')}</p></div>`;
+    res.innerHTML = searchResultsHTML(e.target.value);
   }
   if (e.target.id === 'q-cat') {
-    const q = e.target.value.trim().toLowerCase();
-    $$('#items-grid [data-s]').forEach(el => { el.style.display = !q || el.dataset.s.includes(q) ? '' : 'none'; });
+    const q = e.target.value.trim(), box = $('#cat-sugg');
+    const tiles = $$('#items-grid [data-pick-item]');
+    if (!q) { tiles.forEach(el => { el.style.display = ''; }); box.innerHTML = ''; return; }
+    const r = smartSearch(q, add.cat);
+    const show = new Set([...r.sugg, ...r.hits].map(p => p.i));
+    tiles.forEach(el => { el.style.display = show.has(Number(el.dataset.pickItem)) ? '' : 'none'; });
+    lastIdeas = [...r.ideas, ...(r.guess ? [r.guess] : [])];
+    box.innerHTML = r.ideas.map((x, k) => ideaCardHTML(x, k, false)).join('') + (r.guess ? ideaCardHTML(r.guess, r.ideas.length, true) : '');
   }
   if (e.target.id === 'date-in') {
     add.date = e.target.value;
