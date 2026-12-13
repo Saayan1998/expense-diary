@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
-const APP_VERSION = 12; // keep in step with CACHE in sw.js
+const APP_VERSION = 13; // keep in step with CACHE in sw.js
 
 /* ================= STATE ================= */
 function defaultState() {
@@ -1296,7 +1296,7 @@ function ideaCardHTML(x, k, isGuess) {
   const name = lang() === 'bn' ? (x.bn || x.en) : lang() === 'hi' ? (x.hi || x.en) : x.en;
   const sub = lang() === 'both' ? x.bn : lang() === 'hi' ? x.en : '';
   return `<div class="idea ${isGuess ? 'guess' : ''}">
-    <div class="idea-l">✨ ${isGuess ? L('এই নামে কিছু নেই — নতুন জিনিস হিসেবে যোগ করুন', 'Nothing with this name — add it as a new item')
+    <div class="idea-l">✨ ${isGuess ? L('এই নামে আলাদা কোনো জিনিস নেই — নতুন জিনিস হিসেবে যোগ করুন', 'No item with exactly this name — add it as a new item')
       : L('তালিকায় আলাদা করে নেই — চাইলে নতুন জিনিস হিসেবে যোগ করুন', 'Not in the list on its own — add it as a new item if you like')}</div>
     <div class="idea-row"><div class="ebub" style="background:${grad(c)}">${esc(x.e)}</div>
       <div class="einfo"><div class="ename">${esc(name)}${sub && sub !== name ? ` <span class="idea-sub">${esc(sub)}</span>` : ''}</div>

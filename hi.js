@@ -289,7 +289,7 @@ const HI_UI = {
   'Daily': 'रोज़ाना', 'Monthly': 'मासिक', 'Loans': 'उधार', 'Settings': 'सेटिंग्स', 'Daily spending tracker': 'रोज़ का ख़र्च हिसाब',
   'Choose language': 'भाषा चुनें', 'Language changed': 'भाषा बदल गई', 'Close': 'बंद करें', 'repaid': 'चुकाया',
   'Search… e.g. chal, dudh, jalebi, Bus': 'खोजें… जैसे: chawal, doodh, jalebi, Bus', 'You are probably looking for': 'आप शायद यह खोज रहे हैं',
-  'Matching names': 'नाम से मिले', 'Nothing with this name — add it as a new item': 'इस नाम से कुछ नहीं — नई चीज़ के रूप में जोड़ें',
+  'Matching names': 'नाम से मिले', 'No item with exactly this name — add it as a new item': 'ठीक इस नाम से कोई चीज़ नहीं — नई चीज़ के रूप में जोड़ें',
   'Not in the list on its own — add it as a new item if you like': 'सूची में अलग से नहीं है — चाहें तो नई चीज़ के रूप में जोड़ें',
   'Icon': 'आइकन', 'You can change the name, icon and category in the next step': 'नाम, आइकन और मद अगले क़दम में बदल सकते हैं',
   'Add a new item': 'नई चीज़ जोड़ें', 'New item added': 'नई चीज़ जुड़ गई', 'Tap a day to see its list': 'दिन पर दबाएँ, उस दिन की सूची खुलेगी',

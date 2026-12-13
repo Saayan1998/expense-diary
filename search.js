@@ -134,6 +134,13 @@ const SYN = [
   ['maggi, maggie', ['Noodles', 'Roll / Chowmein'], null],
   ['egg roll, chicken roll, kathi roll', ['Roll / Chowmein'], null],
   ['fried rice, chilli chicken, manchurian', ['Chinese Food'], null],
+  ['papri chaat, papdi chaat, papri chat, papdi chat', ['Jhalmuri / Chaat'], ['পাপড়ি চাট', 'Papri Chaat', 'पापड़ी चाट', '🥗', 'eatout']],
+  ['bhel puri, bhelpuri, bhel', ['Jhalmuri / Chaat'], ['ভেলপুরি', 'Bhel Puri', 'भेलपुरी', '🥗', 'eatout']],
+  ['aloo chaat, alu chaat, aloo chat, alu chat', ['Jhalmuri / Chaat'], ['আলু চাট', 'Aloo Chaat', 'आलू चाट', '🥔', 'eatout']],
+  ['ghugni, ghugni chaat, matar chaat', ['Jhalmuri / Chaat', 'Snacks / Singara'], ['ঘুগনি', 'Ghugni', 'घुगनी', '🍛', 'eatout']],
+  ['pav bhaji, pao bhaji', ['Snacks / Singara', 'Restaurant'], ['পাও ভাজি', 'Pav Bhaji', 'पाव भाजी', '🍛', 'eatout']],
+  ['vada pav, bada pao', ['Snacks / Singara'], ['বড়া পাও', 'Vada Pav', 'वड़ा पाव', '🍔', 'eatout']],
+  ['sev puri, dahi puri, dahi vada, dahi bhalla, tikki, aloo tikki, chaat, chat', ['Jhalmuri / Chaat'], null],
   ['sandwich, sendwich', ['Breakfast', 'Restaurant'], ['স্যান্ডউইচ', 'Sandwich', 'सैंडविच', '🥪', 'eatout']],
   ['pasta', ['Restaurant'], ['পাস্তা', 'Pasta', 'पास्ता', '🍝', 'eatout']],
   ['popcorn', ['Chips / Snacks', 'Movie'], ['পপকর্ন', 'Popcorn', 'पॉपकॉर्न', '🍿', 'grocery']],
@@ -376,9 +383,10 @@ function smartSearch(query, catId) {
 
   // 1. word-list suggestions
   const sugg = [], ideas = [], seen = new Set();
-  const anyWord = SYN_IDX.some(s => phraseMatch(fq, s.phrases)) ? null : qWords.filter(w => w.length >= 3);
+  let knownWord = false;   // the whole query is a known everyday word (e.g. "current bill")
   SYN_IDX.forEach(s => {
-    if (!phraseMatch(fq, s.phrases) && !(anyWord && anyWord.some(w => phraseMatch(w, s.phrases) === 3))) return;
+    if (!phraseMatch(fq, s.phrases)) return;
+    knownWord = true;
     s.items.forEach(en => pool.filter(p => p.it.en === en).forEach(p => {
       const k = p.c.id + '|' + p.i;
       if (!seen.has(k)) { seen.add(k); sugg.push(p); }
@@ -401,12 +409,30 @@ function smartSearch(query, catId) {
   });
   hits.sort((a, b) => b.score - a.score);
 
-  // 3. nothing at all → guess a new item (icon & category from the closest item, if any)
+  // 3. several words and no full match ("papri chat", "masala dosa") → items matching single words are the
+  //    best bet; the last word usually names the thing itself, so it counts most
+  if (!sugg.length && !hits.length && qWords.length > 1) {
+    const cand = new Map();
+    const put = (p, r) => { const k = p.c.id + '|' + p.i; if (!cand.has(k) || cand.get(k).r < r) cand.set(k, { p, r }); };
+    qWords.forEach((w, wi) => {
+      if (w.length < 3) return;
+      SYN_IDX.forEach(sy => { if (phraseMatch(w, sy.phrases) === 3) sy.items.forEach(en => pool.filter(p => p.it.en === en).forEach(p => put(p, wi * 1000 + 130))); });
+      pool.forEach(p => { if (wordScore(w, p.words) >= 120) put(p, wi * 1000 + 120); });   // whole-word matches only
+    });
+    [...cand.values()].sort((a, b) => b.r - a.r).slice(0, 5).forEach(({ p }) => { seen.add(p.c.id + '|' + p.i); sugg.push(p); });
+  }
+
+  // 4. no item with exactly this name → offer it as a new item too, styled after the best match
   let guess = null;
-  if (!sugg.length && !hits.length && !ideas.length) {
-    let best = null, bestD = 99;
-    pool.forEach(p => p.words.forEach(w => { const d = lev(w, fq.replace(/ /g, ''), 3); if (d < bestD) { bestD = d; best = p; } }));
-    const near = best && bestD <= 2 ? best : null;
+  const exact = pool.some(p => p.names.some(n => n && fold(n) === fq));
+  const strongName = hits.some(h => h.score >= 120);
+  if (!exact && !ideas.length && !strongName && !(knownWord && qWords.length === 1)) {
+    let near = sugg[0] || hits[0] || null;
+    if (!near) {
+      let best = null, bestD = 99;
+      pool.forEach(p => p.words.forEach(w => { const d = lev(w, fq.replace(/ /g, ''), 2); if (d < bestD) { bestD = d; best = p; } }));
+      near = best && bestD <= 1 && fq.length >= 4 ? best : null;
+    }
     const title = raw.replace(/\s+/g, ' ').replace(/(^|\s)\S/g, m => m.toUpperCase());
     const isIndic = INDIC.test(raw);
     guess = {

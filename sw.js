@@ -1,5 +1,5 @@
 // Offline support for Expense Diary
-const CACHE = 'expense-diary-v12'; // keep in step with APP_VERSION in app.js
+const CACHE = 'expense-diary-v13'; // keep in step with APP_VERSION in app.js
 const SHELL = [
   './', './index.html', './styles.css', './app.js', './data.js', './hi.js', './search.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png', './icons/apple-touch-icon.png',
