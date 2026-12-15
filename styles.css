@@ -661,3 +661,19 @@ body.lang-hi .nm .en { font-size: 0.78em; opacity: 0.7; font-weight: 500; }
 .mg-item.off .mg-iname { opacity: .5; text-decoration: line-through; }
 .mg-iname { min-width: 0; }
 @media (prefers-color-scheme: dark) { .mg-btn { background: #3d1525; } .mg-btn.show { background: #0f3322; } .mg-restore { background: #3a2a10; color: #ffcf80; } }
+
+/* ---------- loans in income / expense ---------- */
+.loan-tag { width: 34px; flex-shrink: 0; text-align: center; margin-right: 10px; font-size: 16px; opacity: .8; }
+.entry-wrap.from-loan .ename { font-style: italic; }
+.flow-toggle { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; }
+.flow-toggle input { width: 22px; height: 22px; accent-color: #6a4cff; flex-shrink: 0; }
+.flow-toggle small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.pay-chips.mini { margin: 0 0 4px; flex-wrap: wrap; overflow: visible; }
+.pay-chips.mini .chip { padding: 6px 10px 6px 8px; font-size: 12.5px; box-shadow: none; background: var(--bg); }
+.pay-chips.mini .chip.on { background: var(--grad); color: #fff; }
+.lf-flow { font-size: 12px !important; color: var(--primary) !important; margin: 8px 0 0 !important; }
+.lf-padd { flex-wrap: wrap; }
+.modal-card select.sel.mini { width: auto; flex: 1 1 100%; padding: 9px 10px; font-size: 13px; background: var(--card); }
+.lf-sbox { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.lf-sbox .date-input { flex: 1; background: var(--bg); box-shadow: none; }
+.lf-sbox select.sel.mini { flex: 1 1 140px; background: var(--bg); }

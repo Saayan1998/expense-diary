@@ -4,7 +4,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
-const APP_VERSION = 14; // keep in step with CACHE in sw.js
+const APP_VERSION = 15; // keep in step with CACHE in sw.js
 
 /* ================= STATE ================= */
 function defaultState() {
@@ -27,6 +27,7 @@ function learnCustomHindi() {
 }
 learnCustomHindi();
 function saveState() {
+  syncLoanEntries();
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
   catch (e) { toast(tx('সেভ করা যায়নি! ফোনের স্টোরেজ দেখুন', 'Could not save! Check storage')); }
 }
@@ -119,6 +120,7 @@ const INCOME_SOURCES = [
   { id: 'sold', bn: 'জিনিস বিক্রি', en: 'Sold something', e: '🏷️' },
   { id: 'other', bn: 'অন্য আয়', en: 'Other income', e: '💰' },
 ];
+const LOAN_CAT = { id: 'loans', bn: 'ধার-দেনা', en: 'Loans', icon: '🤝', color: ['#ff9a44', '#20c997'], items: [] };
 const INCOME_CAT = { id: 'income', bn: 'আয়', en: 'Income', icon: '💰', color: ['#12b886', '#38d39f'] };
 const getSrc = id => INCOME_SOURCES.find(x => x.id === id) || INCOME_SOURCES[INCOME_SOURCES.length - 1];
 const incList = () => state.incomes || (state.incomes = []);
@@ -140,7 +142,7 @@ const isHiddenItem = (cid, en) => (hid().items[cid] || []).includes(en);
 
 function allCats(withHidden) { return sortAZ([...CATEGORIES, ...state.customCats].filter(c => withHidden || !isHiddenCat(c.id))); }
 function getCat(id) {
-  return CATEGORIES.find(c => c.id === id) || state.customCats.find(c => c.id === id) ||
+  return (id === 'loans' ? LOAN_CAT : null) || CATEGORIES.find(c => c.id === id) || state.customCats.find(c => c.id === id) ||
     { id, bn: 'অন্যান্য', en: 'Other', icon: '🗂️', color: ['#8e9eab', '#5d6d7e'], items: [] };
 }
 function catItems(cat, withHidden) {
@@ -309,13 +311,14 @@ function renderDaily() {
 }
 
 function incomeRowHTML(x) {
-  return `<div class="entry-wrap inc-row"><button class="entry" data-edit-income="${esc(x.id)}">
+  return `<div class="entry-wrap inc-row ${x.fromLoan ? 'from-loan' : ''}"><button class="entry" ${x.fromLoan ? `data-loan-edit="${esc(x.fromLoan)}"` : `data-edit-income="${esc(x.id)}"`}>
     <div class="ebub" style="background:${grad(INCOME_CAT)}">${esc(x.e || '💰')}</div>
     <div class="einfo"><div class="ename">${nm(x.bn, x.en, 'inline')}</div>
-      <div class="ecat">💰 ${L('আয়', 'Income')}${x.pay ? ` · ${payInfo(x.pay).e} ${esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en))}` : ''}</div>
+      <div class="ecat">${x.fromLoan ? '🤝 ' + L('ধার-দেনা', 'Loans') : '💰 ' + L('আয়', 'Income')}${x.pay ? ` · ${payInfo(x.pay).e} ${esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en))}` : ''}</div>
       ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}</div>
     <div class="eamt inc-amt">+${money(x.amount)}</div>
-  </button><button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button></div>`;
+  </button>${x.fromLoan ? `<span class="loan-tag" title="${L('ধার-দেনা পাতা থেকে বদলান', 'Change it on the Loans page')}">🤝</span>`
+    : `<button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button>`}</div>`;
 }
 
 /** Income vs expense for a month. The bigger amount is coloured:
@@ -345,13 +348,14 @@ let openDays = new Set();   // days whose list is open on the Daily page
 
 function entryHTML(x) {
   const c = getCat(x.cat);
-  return `<div class="entry-wrap"><button class="entry" data-edit="${esc(x.id)}">
+  return `<div class="entry-wrap ${x.fromLoan ? 'from-loan' : ''}"><button class="entry" ${x.fromLoan ? `data-loan-edit="${esc(x.fromLoan)}"` : `data-edit="${esc(x.id)}"`}>
     <div class="ebub" style="background:${grad(c)}">${esc(x.e || c.icon)}</div>
     <div class="einfo"><div class="ename">${nm(x.bn, x.en, 'inline')}</div>
       <div class="ecat">${esc(c.icon)} ${esc(tx(c.bn, c.en))}${x.pay ? ` · ${payInfo(x.pay).e} ${esc(tx(payInfo(x.pay).bn, payInfo(x.pay).en))}` : ''}</div>
       ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}</div>
     <div class="eamt">${money(x.amount)}</div>
-  </button><button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button></div>`;
+  </button>${x.fromLoan ? `<span class="loan-tag" title="${L('ধার-দেনা পাতা থেকে বদলান', 'Change it on the Loans page')}">🤝</span>`
+    : `<button class="edel" data-del-entry="${esc(x.id)}" aria-label="${L('মুছুন', 'Delete')}">${TRASH}</button>`}</div>`;
 }
 
 /* ================= MONTHLY VIEW ================= */
@@ -845,11 +849,11 @@ function loanRowHTML(x) {
     <button class="lbody" data-loan-edit="${esc(x.id)}">
       <div class="lav">${esc(initial.toUpperCase())}</div>
       <div class="linfo"><div class="lname">${esc(x.person)}</div>
-        <div class="lmeta"><span class="ltag">${t.icon} ${esc(t.tag)}</span> · ${esc(shortDate(x.date))}</div>
+        <div class="lmeta"><span class="ltag">${t.icon} ${esc(t.tag)}</span> · ${esc(shortDate(x.date))}${x.pay ? ` · ${esc(payLabel(x.pay))}` : ''}</div>
         ${x.note ? `<div class="enote">📝 ${esc(x.note)}</div>` : ''}
         ${!x.settled && paidOf(x) > 0 ? `<div class="lprog"><i style="width:${Math.min(100, (paidOf(x) / x.amount) * 100)}%"></i></div>
           <div class="lpart">${money(paidOf(x))} ${L(x.type === 'took' ? 'শোধ করেছি' : 'ফেরত পেয়েছি', x.type === 'took' ? 'repaid' : 'received')} · <b>${money(leftOf(x))} ${L('বাকি', 'left')}</b></div>` : ''}
-        ${x.settled ? `<div class="lsettled">✓ ${esc(t.done)} ${x.settledDate ? esc(shortDate(x.settledDate)) : ''}</div>` : ''}</div>
+        ${x.settled ? `<div class="lsettled">✓ ${esc(t.done)} ${x.settledDate ? esc(shortDate(x.settledDate)) : ''}${x.settlePay ? ` · ${esc(payLabel(x.settlePay))}` : ''}</div>` : ''}</div>
       <div class="lamt">${!x.settled && paidOf(x) > 0 ? `${money(leftOf(x))}<small>${L('মোট', 'of')} ${money(x.amount)}</small>` : money(x.amount)}</div>
     </button></div>`;
 }
@@ -883,6 +887,9 @@ function renderLoans() {
         <div class="v" id="ls-get">${money(sumLeft(get))}</div><div class="s">${get.length} ${L('টি বাকি', 'pending')}</div></div>
     </div>
     <button class="btn-primary full" data-act="add-loan">＋ ${L('নতুন ধার-দেনা লিখুন', 'Add money borrowed / lent')}</button>
+    <label class="flow-toggle"><input type="checkbox" id="loan-flows" ${state.settings.loanFlows === false ? '' : 'checked'}>
+      <span>${L('ধার-দেনা আয় ও খরচের হিসাবে ধরুন', 'Count loans in income & expense')}
+      <small>${L('দিলে বা শোধ করলে খরচ, নিলে বা ফেরত পেলে আয়', 'Lending or repaying = expense · borrowing or getting back = income')}</small></span></label>
 
     ${plist.length ? `<div class="card" style="margin-top:14px">
       <h4>👥 ${L('কার সঙ্গে কত বাকি', 'Balance by person')}</h4>
@@ -906,24 +913,89 @@ function renderLoans() {
   countUp($('#ls-get'), sumLeft(get));
 }
 
+/* ---- loans in the income / expense accounts ----
+   Lending money or repaying a loan = expense; borrowing or getting money back = income.
+   These entries are rebuilt from the loans every time the data is saved. */
+function syncLoanEntries() {
+  state.expenses = state.expenses.filter(x => !x.fromLoan);
+  state.incomes = incList().filter(x => !x.fromLoan);
+  if (state.settings.loanFlows === false) return;
+  loanList().forEach(l => {
+    const P = l.person.trim(), gave = l.type === 'gave';
+    const tsOf = (d, k) => pd(d).getTime() + 43200000 + k;
+    const out = (id, date, amount, pay, bn, en, e, note, k) => state.expenses.push(
+      { id, ts: tsOf(date, k), date, cat: 'loans', bn, en, e, amount, pay: pay || null, note: note || '', fromLoan: l.id });
+    const inn = (id, date, amount, pay, bn, en, e, note, k) => state.incomes.push(
+      { id, ts: tsOf(date, k), date, src: 'loan', bn, en, e, amount, pay: pay || null, note: note || '', fromLoan: l.id });
+    const back = gave
+      ? [`ধার ফেরত পেলাম — ${P}`, `Got back from ${P}`, '📥']
+      : [`ধার শোধ করলাম — ${P}`, `Repaid to ${P}`, '📤'];
+    // 1. the loan itself
+    if (gave) out('L' + l.id, l.date, l.amount, l.pay, `ধার দিলাম — ${P}`, `Lent to ${P}`, '📤', l.note, 0);
+    else inn('L' + l.id, l.date, l.amount, l.pay, `ধার নিলাম — ${P}`, `Borrowed from ${P}`, '📥', l.note, 0);
+    // 2. part payments
+    (l.payments || []).forEach((p, i) => (gave ? inn : out)('L' + l.id + 'p' + p.id, p.date, p.amount, p.pay, ...back, '', i + 1));
+    // 3. the rest, when ticked as fully settled
+    const rest = round2(l.amount - paidOf(l));
+    if (l.settled && rest > 0) (gave ? inn : out)('L' + l.id + 's', l.settledDate || l.date, rest, l.settlePay, ...back, '', 99);
+  });
+}
+
+/* payment-mode chips inside a popup */
+function payPickHTML(name, cur) {
+  return `<div class="chips pay-chips mini" data-paypick="${name}">${PAYMODES.map(p =>
+    `<button type="button" class="chip ${cur === p.id ? 'on' : ''}" data-pp="${p.id}"><span class="e">${p.e}</span>${esc(tx(p.bn, p.en))}</button>`).join('')}</div>`;
+}
+function wirePayPick(card, name, onPick) {
+  const bs = card.querySelectorAll(`[data-paypick="${name}"] [data-pp]`);
+  bs.forEach(b => b.onclick = () => { bs.forEach(x => x.classList.toggle('on', x === b)); onPick(b.dataset.pp); });
+}
+const payOptions = cur => PAYMODES.map(p => `<option value="${p.id}" ${cur === p.id ? 'selected' : ''}>${p.e} ${esc(tx(p.bn, p.en))}</option>`).join('');
+const payLabel = id => (id ? `${payInfo(id).e} ${tx(payInfo(id).bn, payInfo(id).en)}` : '');
+
 function toggleLoan(id) {
   const x = loanList().find(l => l.id === id);
   if (!x) return;
-  const prev = { settled: x.settled, settledDate: x.settledDate };
-  x.settled = !x.settled;
-  x.settledDate = x.settled ? today() : null;
-  saveState(); vibrate(20); render();
-  const t = loanText(x.type);
-  if (x.settled) burst('✅');
-  toast(x.settled ? `✓ ${x.person} — ${money(x.amount)} ${t.tick}` : tx('আবার বাকি হিসেবে রাখা হল', 'Marked as pending again'), {
-    label: tx('ফেরত আনুন', 'Undo'),
-    fn: () => { Object.assign(x, prev); saveState(); render(); },
+  if (!x.settled) return settleForm(x);
+  const prev = { settled: true, settledDate: x.settledDate, settlePay: x.settlePay };
+  x.settled = false; x.settledDate = null;
+  saveState(); vibrate(15); render();
+  toast(tx('আবার বাকি হিসেবে রাখা হল', 'Marked as pending again'), {
+    label: tx('ফেরত আনুন', 'Undo'), fn: () => { Object.assign(x, prev); saveState(); render(); },
+  });
+}
+
+/* ticking a loan: ask how and when it was settled */
+function settleForm(x) {
+  const took = x.type === 'took', rest = leftOf(x);
+  let pay = x.settlePay || x.pay || 'cash';
+  modal(`<h3>✅ ${took ? L('ধার শোধ করলেন?', 'Paid it back?') : L('টাকা ফেরত পেলেন?', 'Got the money back?')}</h3>
+    <p><b>${esc(x.person)}</b> — <b class="num">${money(rest)}</b>${paidOf(x) ? ` (${L('বাকি টাকা', 'the amount left')})` : ''}
+      ${state.settings.loanFlows === false ? '' : `<br>${took ? L('শোধ করা টাকা খরচ হিসেবে লেখা হবে।', 'The money you pay back is counted as an expense.')
+        : L('ফেরত পাওয়া টাকা আয় হিসেবে লেখা হবে।', 'The money you get back is counted as income.')}`}</p>
+    <label>${took ? L('কীভাবে শোধ করলেন?', 'Paid back by') : L('কীভাবে ফেরত পেলেন?', 'Got it back by')}</label>
+    ${payPickHTML('settle', pay)}
+    <label>${L('তারিখ', 'Date')}</label>
+    <input type="date" class="date-input wide" id="st-date" value="${today()}" min="${x.date}" max="${today()}">
+    <div class="modal-actions"><button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>
+    <button class="btn-primary" data-m="ok">✓ ${took ? L('শোধ হয়েছে', 'Repaid') : L('ফেরত পেয়েছি', 'Got back')}</button></div>`, card => {
+    wirePayPick(card, 'settle', v => { pay = v; });
+    card.querySelector('[data-m=cancel]').onclick = () => closeModal();
+    card.querySelector('[data-m=ok]').onclick = () => {
+      const prev = { settled: x.settled, settledDate: x.settledDate, settlePay: x.settlePay };
+      x.settled = true; x.settledDate = card.querySelector('#st-date').value || today(); x.settlePay = pay;
+      saveState(); closeModal(); vibrate(20); burst('✅'); render();
+      toast(`✓ ${x.person} — ${money(rest)} ${loanText(x.type).tick} · ${payLabel(pay)}`, {
+        label: tx('ফেরত আনুন', 'Undo'), fn: () => { Object.assign(x, prev); saveState(); render(); },
+      });
+    };
   });
 }
 
 function loanForm(id) {
   const ex = id ? loanList().find(x => x.id === id) : null;
   let type = ex ? ex.type : 'took';
+  let pay = ex ? (ex.pay || 'cash') : (state.settings.lastPay || 'cash');
   const names = [...new Set(loanList().map(x => x.person.trim()))];
   modal(`<h3>${ex ? '✏️ ' + L('ধার-দেনা এডিট', 'Edit loan') : '🤝 ' + L('নতুন ধার-দেনা', 'New loan record')}</h3>
     <div class="seg lf-type">
@@ -934,27 +1006,34 @@ function loanForm(id) {
     <datalist id="lf-names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <label>${L('টাকার পরিমাণ', 'Amount')} (₹)</label>
     <input type="number" id="lf-amt" inputmode="decimal" min="0" step="0.01" value="${ex ? ex.amount : ''}" placeholder="0">
+    <label id="lf-paylabel"></label>
+    ${payPickHTML('loan', pay)}
     <label>${L('তারিখ', 'Date')}</label>
     <input type="date" class="date-input wide" id="lf-date" value="${ex ? ex.date : today()}" max="${today()}">
     <label>${L('নোট (ইচ্ছামতো)', 'Note (optional)')}</label>
     <input type="text" id="lf-note" maxlength="80" value="${ex ? esc(ex.note || '') : ''}" placeholder="${esc(tx('যেমন: ভাড়ার জন্য', 'e.g. for rent'))}">
+    <p class="lf-flow" id="lf-flow"></p>
     ${ex ? `<div class="lf-parts"><label id="lf-parts-l"></label><div id="lf-parts-list"></div>
       <div class="lf-padd"><input type="number" id="lf-pamt" inputmode="decimal" min="0" step="0.01" placeholder="₹ ${esc(tx('কত টাকা', 'Amount'))}">
         <input type="date" class="date-input" id="lf-pdate" value="${today()}" max="${today()}">
+        <select id="lf-ppay" class="sel mini">${payOptions(ex.pay || 'cash')}</select>
         <button class="btn-sm" data-m="addpart">＋ ${L('যোগ', 'Add')}</button></div>
       <div class="lf-left" id="lf-left"></div></div>` : ''}
     ${ex ? `<label class="lf-check"><input type="checkbox" id="lf-settled" ${ex.settled ? 'checked' : ''}><span id="lf-slabel"></span></label>
-      <input type="date" class="date-input wide" id="lf-sdate" value="${ex.settledDate || today()}" max="${today()}" style="${ex.settled ? '' : 'display:none'}">` : ''}
+      <div id="lf-sbox" class="lf-sbox" style="${ex.settled ? '' : 'display:none'}">
+        <input type="date" class="date-input" id="lf-sdate" value="${ex.settledDate || today()}" max="${today()}">
+        <select id="lf-spay" class="sel mini">${payOptions(ex.settlePay || ex.pay || 'cash')}</select></div>` : ''}
     <div class="modal-actions">
       ${ex ? `<button class="btn-del" data-m="del">🗑️</button>` : `<button class="btn-ghost" data-m="cancel">${L('বাতিল', 'Cancel')}</button>`}
       <button class="btn-primary" data-m="ok">✓ ${L('সেভ করুন', 'Save')}</button></div>`, card => {
     let parts = ex ? (ex.payments || []).map(p => ({ ...p })) : [];
+    wirePayPick(card, 'loan', v => { pay = v; });
     const paintParts = () => {
       if (!ex) return;
       card.querySelector('#lf-parts-l').textContent = type === 'took'
         ? tx('কিছুটা শোধ করেছেন? (আংশিক শোধ)', 'Paid back a part?') : tx('কিছুটা ফেরত পেয়েছেন? (আংশিক)', 'Got a part back?');
       card.querySelector('#lf-parts-list').innerHTML = parts.map((p, i) => `<div class="lf-prow">
-        <span>✓ ${esc(shortDate(p.date))}</span><b>${money(p.amount)}</b><button class="btn-x" data-rmpart="${i}" aria-label="Remove">✕</button></div>`).join('');
+        <span>✓ ${esc(shortDate(p.date))}${p.pay ? ` · ${esc(payLabel(p.pay))}` : ''}</span><b>${money(p.amount)}</b><button class="btn-x" data-rmpart="${i}" aria-label="Remove">✕</button></div>`).join('');
       card.querySelectorAll('[data-rmpart]').forEach(b => b.onclick = () => { parts.splice(Number(b.dataset.rmpart), 1); paintParts(); });
       const total = round2(Number(card.querySelector('#lf-amt').value) || 0);
       const paid = round2(parts.reduce((a, p) => a + p.amount, 0));
@@ -966,6 +1045,10 @@ function loanForm(id) {
       card.querySelectorAll('.lf-type button').forEach(b => b.classList.toggle('on', b.dataset.t === type));
       card.querySelector('#lf-plabel').textContent = type === 'took'
         ? tx('কার কাছ থেকে নিলেন?', 'Who did you borrow from?') : tx('কাকে দিলেন?', 'Who did you lend to?');
+      card.querySelector('#lf-paylabel').textContent = type === 'took' ? tx('কীভাবে পেলেন?', 'Received in') : tx('কীভাবে দিলেন?', 'Paid by');
+      card.querySelector('#lf-flow').textContent = state.settings.loanFlows === false ? '' : (type === 'took'
+        ? tx('💡 নেওয়া টাকা আয়ে, আর শোধ করা টাকা খরচে লেখা হবে।', '💡 Money you borrow is counted as income, and paying it back as an expense.')
+        : tx('💡 দেওয়া টাকা খরচে, আর ফেরত পাওয়া টাকা আয়ে লেখা হবে।', '💡 Money you lend is counted as an expense, and getting it back as income.'));
       const sl = card.querySelector('#lf-slabel');
       if (sl) sl.textContent = type === 'took' ? tx('শোধ করে দিয়েছি', 'I have repaid this') : tx('টাকা ফেরত পেয়েছি', 'I got this money back');
     };
@@ -973,7 +1056,7 @@ function loanForm(id) {
     if (!ex) setTimeout(() => card.querySelector('#lf-person').focus(), 250);
     card.querySelectorAll('.lf-type button').forEach(b => b.onclick = () => { type = b.dataset.t; paint(); });
     const sc = card.querySelector('#lf-settled');
-    if (sc) sc.onchange = () => { card.querySelector('#lf-sdate').style.display = sc.checked ? '' : 'none'; };
+    if (sc) sc.onchange = () => { card.querySelector('#lf-sbox').style.display = sc.checked ? '' : 'none'; };
     const cancel = card.querySelector('[data-m=cancel]');
     if (cancel) cancel.onclick = closeModal;
     const addPart = card.querySelector('[data-m=addpart]');
@@ -983,7 +1066,7 @@ function loanForm(id) {
         const a = round2(Number(card.querySelector('#lf-pamt').value));
         const d = card.querySelector('#lf-pdate').value || today();
         if (!(a > 0)) { toast(tx('কত টাকা লিখুন', 'Enter an amount')); return; }
-        parts.push({ id: uid(), amount: a, date: d });
+        parts.push({ id: uid(), amount: a, date: d, pay: card.querySelector('#lf-ppay').value });
         parts.sort((x, y) => x.date.localeCompare(y.date));
         card.querySelector('#lf-pamt').value = ''; vibrate(15); paintParts();
       };
@@ -1006,13 +1089,14 @@ function loanForm(id) {
       if (!(amount > 0)) { toast(tx('টাকার পরিমাণ লিখুন', 'Enter an amount')); return; }
       if (!date) { toast(tx('তারিখ দিন', 'Pick a date')); return; }
       if (ex) {
-        Object.assign(ex, { type, person, amount, date, note, payments: parts });
+        Object.assign(ex, { type, person, amount, date, note, pay, payments: parts });
         const paid = round2(parts.reduce((a, p) => a + p.amount, 0));
-        if (sc && sc.checked) { ex.settled = true; ex.settledDate = card.querySelector('#lf-sdate').value || today(); }
-        else if (paid >= amount) { ex.settled = true; ex.settledDate = parts[parts.length - 1].date; }
+        if (sc && sc.checked) {
+          ex.settled = true; ex.settledDate = card.querySelector('#lf-sdate').value || today(); ex.settlePay = card.querySelector('#lf-spay').value;
+        } else if (paid >= amount) { ex.settled = true; ex.settledDate = parts[parts.length - 1].date; }
         else { ex.settled = false; ex.settledDate = null; }
       } else {
-        loanList().push({ id: uid(), ts: Date.now(), type, person, amount, date, note, settled: false, settledDate: null });
+        loanList().push({ id: uid(), ts: Date.now(), type, person, amount, date, note, pay, settled: false, settledDate: null });
         loanStatus = loanStatus === 'settled' ? 'pending' : loanStatus;
       }
       saveState(); closeModal(); vibrate(25); render();
@@ -1022,10 +1106,10 @@ function loanForm(id) {
 }
 
 function exportLoansCSV() {
-  const rows = [['Date', 'Type', 'Person', 'Amount (INR)', 'Paid back (INR)', 'Remaining (INR)', 'Note', 'Status', 'Settled on']];
+  const rows = [['Date', 'Type', 'Person', 'Amount (INR)', 'Given / received by', 'Paid back (INR)', 'Remaining (INR)', 'Note', 'Status', 'Settled on', 'Settled by']];
   [...loanList()].sort((a, b) => a.date.localeCompare(b.date)).forEach(x => rows.push([
-    x.date, x.type === 'took' ? 'Borrowed' : 'Lent', x.person, x.amount, x.settled ? x.amount : paidOf(x), leftOf(x), x.note || '',
-    x.settled ? (x.type === 'took' ? 'Repaid' : 'Got back') : 'Pending', x.settledDate || '']));
+    x.date, x.type === 'took' ? 'Borrowed' : 'Lent', x.person, x.amount, x.pay ? payInfo(x.pay).en : '', x.settled ? x.amount : paidOf(x), leftOf(x), x.note || '',
+    x.settled ? (x.type === 'took' ? 'Repaid' : 'Got back') : 'Pending', x.settledDate || '', x.settlePay ? payInfo(x.settlePay).en : '']));
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   download(`expense-diary-loans-${today()}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
   toast('✓ ' + tx('CSV ডাউনলোড হয়েছে', 'CSV downloaded'));
@@ -1076,7 +1160,7 @@ function sheetBack() {
 
 function recentItems() {
   const seen = new Set(), out = [];
-  [...state.expenses].sort((a, b) => b.ts - a.ts).forEach(x => {
+  state.expenses.filter(x => !x.fromLoan).sort((a, b) => b.ts - a.ts).forEach(x => {
     const k = x.cat + '|' + x.bn;
     if (!seen.has(k) && out.length < 10) { seen.add(k); out.push(x); }
   });
@@ -1618,7 +1702,8 @@ function toast(msg, action) {
 const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>';
 
 /** remove every expense matching `test`, then offer Undo */
-function removeExpenses(test) {
+function removeExpenses(test0) {
+  const test = x => !x.fromLoan && test0(x);   // loan entries are changed on the Loans page
   const remE = state.expenses.filter(test), remI = incList().filter(test), n = remE.length + remI.length;
   if (!n) { toast(tx('মোছার মতো কিছু নেই', 'Nothing to delete')); return; }
   state.expenses = state.expenses.filter(x => !test(x));
@@ -1640,7 +1725,7 @@ function deleteEntry(id) {
 }
 
 function deleteDay(date) {
-  const n = [...state.expenses, ...incList()].filter(x => x.date === date);
+  const n = [...state.expenses, ...incList()].filter(x => x.date === date && !x.fromLoan);
   confirmBox(tx('এই দিনের সব হিসাব মুছবেন?', "Delete everything on this day?"),
     `${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} — ${n.length} ${tx('টি হিসাব', n.length > 1 ? 'records' : 'record')}`,
     tx('সব মুছুন', 'Delete all'), () => removeExpenses(x => x.date === date));
@@ -1668,7 +1753,7 @@ function deleteRangeForm() {
       return x => !!a && !!b && x.date >= a && x.date <= b;
     };
     const preview = () => {
-      const hit = [...state.expenses, ...incList()].filter(test());
+      const hit = [...state.expenses, ...incList()].filter(x => !x.fromLoan).filter(test());
       card.querySelector('#rg-preview').innerHTML = hit.length
         ? `${hit.length} ${L('টি হিসাব (খরচ ও আয়) মুছে যাবে', hit.length > 1 ? 'records (expenses & income) will be deleted' : 'record will be deleted')}`
         : L('এই সময়ে কোনো খরচ নেই', 'No expenses in this period');
@@ -1944,6 +2029,14 @@ document.addEventListener('click', e => {
 });
 
 // search inputs
+document.addEventListener('change', e => {
+  if (e.target.id === 'loan-flows') {
+    state.settings.loanFlows = e.target.checked; saveState(); render();
+    toast(e.target.checked ? tx('ধার-দেনা এখন আয়-খরচে ধরা হচ্ছে', 'Loans now count in income & expense')
+      : tx('ধার-দেনা আয়-খরচে ধরা হচ্ছে না', 'Loans no longer count in income & expense'));
+  }
+});
+
 document.addEventListener('input', e => {
   if (e.target.id === 'q-all') {
     const q = e.target.value.trim().toLowerCase();
@@ -2077,5 +2170,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+syncLoanEntries();
 if (state.settings.pin) lockApp();
 render();
