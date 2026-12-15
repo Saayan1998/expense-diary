@@ -4,7 +4,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = 'khoroch_khata_v1';
-const APP_VERSION = 15; // keep in step with CACHE in sw.js
+const APP_VERSION = 16; // keep in step with CACHE in sw.js
+const APP_VERSION_NAME = (APP_VERSION / 10).toFixed(1); // shown to people: 16 → "1.6"
 
 /* ================= STATE ================= */
 function defaultState() {
@@ -822,7 +823,7 @@ function renderSettings() {
       <button class="set-btn danger" data-act="wipe"><span class="ic">⚠️</span><span>${L('সব হিসাব মুছে ফেলুন', 'Delete all data')}<small>${L('সব খরচ, ধার-দেনা ও নিজের যোগ করা জিনিস', 'All expenses, loans and custom items')}</small></span></button>
       <p class="tip">💡 ${L('একটা খরচ মুছতে তালিকায় তার পাশের 🗑️ চাপুন। পুরো দিনের খরচ মুছতে দিনের কার্ডের 🗑️ চাপুন। মোছার পর কয়েক সেকেন্ড "ফেরত আনুন" চাপলে ফিরে আসবে।', 'Tap 🗑️ next to an expense to delete it, or the 🗑️ on a day card to delete that whole day. Tap "Undo" right after deleting to bring it back.')}</p>
     </div>
-    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary · ${L('ভার্সন', 'version')} ${APP_VERSION}</div>`;
+    <div class="about">🔒 ${L('আপনার সব হিসাব শুধু এই ফোনেই থাকে — কোথাও পাঠানো হয় না।', 'Your data stays only on this device — never uploaded.')}<br>Expense Diary · ${L('ভার্সন', 'version')} ${APP_VERSION_NAME}</div>`;
 }
 
 /* ================= LOANS (ধার-দেনা) ================= */
